@@ -7,36 +7,25 @@
 <title>Poster AR</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<script type="module" src="lib/model-viewer.min.js"></script>
 <style>
-:root{--bg:#f4f1ec;--card:#fffdf9;--ink:#1d1a17;--muted:#6f675e;--line:#e2dcd3;--acc:#c2410c;--r:14px}
+:root{--bg:#f4f1ec;--card:#fffdf9;--ink:#1d1a17;--muted:#6f675e;--line:#e2dcd3;--acc:#c2410c;--or:#f97316;--glass:rgba(20,16,13,.62);--r:14px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body.in-ar{overflow:hidden;background:transparent}
+body.in-ar #home{display:none}
 main{max-width:560px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-h1{font-size:22px;margin:4px 0 2px}
+h1{font-size:24px;margin:6px 0 2px}
 h2{font-size:15px;margin:0 0 10px}
-.sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px}
-model-viewer{width:100%;height:52vh;min-height:320px;max-height:520px;background:linear-gradient(#ebe6de,#e2dcd2);border-radius:var(--r);--poster-color:transparent}
-.arbtn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:999px;background:var(--acc);color:#fff;font:600 16px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}
-.now{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px}
-.now b{font-size:17px}
-.now a{color:var(--muted);font-size:14px;white-space:nowrap}
+.big{width:100%;min-height:56px;border:0;border-radius:16px;background:var(--acc);color:#fff;font:600 18px system-ui,sans-serif}
 .note{font-size:14px;color:var(--muted);margin:8px 0 0}
 .warn{background:#fff4e8;border:1px solid #f3c89c;color:#7a3a0c;border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
-.seg button,.lay button{min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-weight:600}
-.seg button[aria-pressed=true],.lay button[aria-pressed=true]{background:var(--ink);color:#fff}
-.lay{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.lay button{padding:0 14px;border:1px solid var(--line);background:var(--bg)}
-.lay .clear{margin-left:auto;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .cell{position:relative;display:grid}
-.tile{display:grid;gap:4px;padding:6px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:12px;color:var(--ink);text-align:center;min-height:44px}
-.tile img{width:100%;aspect-ratio:32/45;object-fit:cover;border-radius:4px;display:block}
-.tile[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px rgba(194,65,12,.2)}
-.tile.outline img{opacity:.35;outline:3px solid var(--acc);outline-offset:-3px}
-.badge{position:absolute;top:-8px;left:-8px;min-width:26px;height:26px;padding:0 6px;border-radius:999px;background:var(--acc);color:#fff;font:700 13px/26px system-ui,sans-serif;text-align:center;pointer-events:none}
+.lt{display:grid;gap:3px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;text-align:center}
+.lt img{width:100%;aspect-ratio:32/45;object-fit:cover;border-radius:4px;display:block}
+.lt a{font-size:11px;color:var(--muted)}
 .del{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:#1d1a17;color:#fff;font-size:15px;line-height:1}
 .del.sure{background:var(--acc);width:auto;padding:0 8px;border-radius:999px;font-size:12px}
 label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin-bottom:10px}
@@ -46,45 +35,88 @@ input[type=range]{padding:0;border:0;background:none;min-height:32px}
 .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
 .btn:disabled{opacity:.45}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-#crop[hidden],#groupBar[hidden]{display:none}
-.cropbox{width:min(250px,70vw);aspect-ratio:32/45;margin:0 auto 8px;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.12);touch-action:none;cursor:grab}
+#crop[hidden],[hidden]{display:none!important}
+.cropbox{width:min(250px,70vw);aspect-ratio:32/45;margin:0 auto 8px;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.12);touch-action:none}
 .cropbox canvas{width:100%;height:100%;display:block}
-ol{margin:0;padding-left:20px;font-size:14px}
-ol li{margin:4px 0}
-details{margin-top:10px;font-size:14px}
-summary{cursor:pointer;font-weight:600;min-height:32px}
+ol{margin:0;padding-left:20px;font-size:14px} ol li{margin:4px 0}
+details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;min-height:32px}
+
+#ar{position:fixed;inset:0;z-index:10;pointer-events:none;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#ar.sim{background:linear-gradient(#d9d2c7,#c9c0b3)}
+#simHost canvas{position:fixed;inset:0;width:100vw!important;height:100vh!important;pointer-events:auto;touch-action:none}
+.ui{pointer-events:auto}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.top{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:8px}
+.circle{width:44px;height:44px;border-radius:22px;border:0;color:#fff;display:flex;align-items:center;justify-content:center}
+.status{height:36px;padding:0 14px;border-radius:18px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:4px;background:#fbbf24}.dot.ok{background:#4ade80}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(196px + env(safe-area-inset-bottom));max-width:calc(100% - 32px);padding:8px 14px;border-radius:16px;font-size:13px;font-weight:500;text-align:center;pointer-events:none}
+#gapTag{position:absolute;left:0;top:0;padding:2px 6px;border-radius:6px;background:var(--or);color:#1a1410;font-size:12px;font-weight:700;pointer-events:none}
+#bar{position:absolute;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));height:54px;border-radius:16px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;gap:4px}
+#bar.under{display:none!important}
+#ar.sheet-open #strip,#ar.sheet-open #hint{display:none}
+#bar button{height:42px;border:0;border-radius:10px;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;font:600 20px system-ui,sans-serif}
+#bar [data-by]{width:42px}
+#bar [aria-pressed=true]{background:var(--or);color:#1a1410}
+.gap{display:flex;align-items:center;gap:2px;padding-left:6px;border-left:1px solid rgba(255,255,255,.18)}
+.gap button{width:36px}
+#gapVal{min-width:44px;text-align:center;font-size:13px;font-weight:600}
+#strip{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}
+#strip::-webkit-scrollbar{display:none}
+#strip .tile{flex:none;width:58px;padding:0;border:0;background:transparent;color:#fff;font-size:10.5px;display:grid;gap:4px;justify-items:center}
+#strip .tile img{width:52px;height:73px;object-fit:cover;border-radius:6px;outline:2.5px solid transparent;outline-offset:2px;display:block}
+#strip .tile span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#strip .tile[aria-pressed=true] img{outline-color:var(--or)}
+#strip .tile.outline img{opacity:.35;box-shadow:inset 0 0 0 3px var(--or)}
+#strip .tile.add{width:52px;height:73px;border:1.5px dashed rgba(255,255,255,.6);border-radius:8px;display:flex;align-items:center;justify-content:center}
+.ripple{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid #fff;pointer-events:none;animation:rip .6s ease-out forwards}
+@keyframes rip{from{opacity:.95;transform:scale(.35)}to{opacity:0;transform:scale(1.6)}}
+@media (prefers-reduced-motion: reduce){.ripple{animation:none;opacity:0}}
+#sheet{z-index:3;position:absolute;left:0;right:0;bottom:0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:rgba(20,16,13,.92);display:flex;flex-direction:column;gap:10px}
+.handle{align-self:center;width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.35)}
+.shTop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shTop img{width:32px;height:45px;object-fit:cover;border-radius:4px}
+.shTitle{display:flex;align-items:center;gap:12px;min-width:0}
+.shTitle b{font-size:17px;display:block}
+.shTitle span{font-size:12px;color:rgba(255,255,255,.72)}
+.srow{display:flex;align-items:center;gap:10px;min-height:46px}
+.srow>span{width:78px;flex:none;font-size:12px;color:rgba(255,255,255,.72)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.chip{height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;font:500 13px system-ui,sans-serif}
+.chip[aria-pressed=true]{background:#fff;color:#1a1410;border-color:#fff;font-weight:600}
+.muted{font-size:12px;color:rgba(255,255,255,.6)}
+.dirs{display:flex;gap:6px;flex:1}
+.dirs button,.ob{flex:1;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;font:500 13px system-ui,sans-serif}
+.dirs button[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#1a1410}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:1;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}
+.seg button{height:38px;border-radius:9px;border:0;background:transparent;color:#fff;font:500 13px system-ui,sans-serif}
+.seg button[aria-pressed=true]{background:#fff;color:#1a1410;font-weight:600}
+.step{display:flex;align-items:center;gap:4px;flex:1}
+.step button{width:44px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;font:500 22px system-ui,sans-serif}
+.step b{min-width:60px;text-align:center;font-size:15px}
+.done{height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--or);color:#1a1410;font:600 15px system-ui,sans-serif}
+.trash{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;display:flex;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
-<main>
+<main id="home">
   <h1>Poster AR</h1>
-  <p class="sub">Pick a poster or a group, tap <b>View on my wall</b>, aim at the wall. Real size: 32 × 45 cm each.</p>
-
-  <model-viewer id="mv" src="models/b.glb" alt="Selected posters in 3D"
-    ar ar-modes="webxr scene-viewer quick-look" ar-placement="wall" ar-scale="fixed"
-    camera-controls touch-action="pan-y" camera-orbit="0deg 90deg 1.5m" camera-target="0m -0.035m 0m" interaction-prompt="none"
-    shadow-intensity="0.5" exposure="1.05">
-    <button slot="ar-button" class="arbtn">View on my wall</button>
-    <div slot="progress-bar"></div>
-  </model-viewer>
-  <div class="now"><b id="nowName">B</b><a id="nowLink" target="_blank" rel="noopener">Displate ↗</a></div>
-  <div class="warn" id="noAr" hidden></div>
+  <p class="sub">Open the camera, pick posters from the strip and double-tap your wall to hang them at real size (32 × 45 cm).</p>
+  <button class="big" id="start">Open camera</button>
+  <p class="warn" id="support" hidden></p>
 
   <section class="card">
-    <h2>Posters</h2>
-    <div class="seg" role="group" aria-label="Mode">
-      <button id="mOne" aria-pressed="true">One poster</button>
-      <button id="mGroup" aria-pressed="false">Group</button>
-    </div>
-    <div id="groupBar" hidden>
-      <div class="lay" role="group" aria-label="Layout">
-        <button data-lay="row" aria-pressed="false">Row</button>
-        <button data-lay="col" aria-pressed="true">Column</button>
-        <button data-lay="grid" aria-pressed="false">Grid</button>
-        <button class="clear" id="gClear">Clear</button>
-      </div>
-      <p class="note" style="margin:0 0 10px">Tap posters in the order you want them, up to 4. Tap <b>B</b> to add an orange outline where your real B hangs: line it up with B on the wall.</p>
-    </div>
+    <h2>How it works</h2>
+    <ol>
+      <li>Point at the wall until a <b>white ring</b> sits on it and the top says <b>Wall found</b>. Start aimed at something with texture, like B or the door frame.</li>
+      <li>Pick a poster in the bottom strip, then <b>double-tap the wall</b> where you want it.</li>
+      <li>Posters near another one snap to it, centred, 8 cm apart. Drag to move. Tap a poster to select it, tap it again for all the align tools.</li>
+      <li><b>B outline</b> is an orange frame: put it over your real B. If it looks bigger than B, open its tools and tap <b>Bigger than B</b> until it matches. Then everything on that wall is true size.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Your posters</h2>
     <div class="grid" id="grid"></div>
   </section>
 
@@ -114,226 +146,50 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <p class="note">Sharing to Poster AR only works once the app is installed. Without it: long-press → Download image, then use From your photos.</p>
     </details>
   </section>
-
-  <section class="card">
-    <h2>Getting the size right</h2>
-    <ol>
-      <li>The phone judges the wall's distance from the <b>first spot it locks onto</b>. Point the camera at B (or a door frame, the radiator, anything with texture) when you tap <b>View on my wall</b>.</li>
-      <li>If the posters look bigger than the real B, the phone thinks the wall is closer than it is. Close AR and start again aimed at B.</li>
-      <li>In a group, the orange outline should sit exactly on your real B. If it does, every poster around it is at true size.</li>
-      <li>Drag to slide everything along the wall.</li>
-    </ol>
-  </section>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-const BASE=[["b","B (hung)",11178842],["rocket","Rocket",9024762],["a","A",6198488],["nightsky","Night sky",9110728],["waterfall","Waterfall",7624013],["ancients","Ancients",8184468],["c","C",3892217],["voyager","Voyager",7638240],["pyramids","Pyramids",6487814],["blackhole","Black hole",11092111],["carina","Webb",5684024],["jungle","Jungle",7172825],["astroup","Astronaut",8916965],["kodama","Kodama",11322999],["spyfam","Spy x Family",8794205],["mountain","Mountain",7339144],["mononoke","Mononoke",11388446],["newspace","New adventure",6366456]]
-  .map(([key,name,id])=>({key,name,link:"https://displate.com/displate/"+id,thumb:`img/${key}.jpg`,full:`img/full/${key}.jpg`,src:`models/${key}.glb`}));
-const KEY="poster-ar-custom",DRAFT="poster-ar-draft",SHARE_CACHE="poster-ar-share",MAXG=4,GAP=0.08,PW=0.32,PH=0.45;
-const readLS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v??d}catch(e){return d}};
-const writeLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
-let custom=readLS(KEY,[]),cur=BASE[0],sureT=null,mode="one",lay="col",group=[],blobUrl=null,buildSeq=0;
-const own=c=>({...c,thumb:c.img,full:c.img,src:"models/custom.glb",own:true});
-const all=()=>[...BASE,...custom.map(own)];
-const byKey=k=>all().find(p=>p.key===k);
-const mv=$("mv"),msg=t=>{$("aMsg").textContent=t};
 
-function renderGrid(){
-  const g=$("grid");g.textContent="";
-  for(const p of all()){
-    const cell=document.createElement("div");cell.className="cell";
-    const b=document.createElement("button");b.className="tile";
-    const gi=group.indexOf(p.key),on=mode==="one"?p.key===cur.key:gi>=0;
-    b.setAttribute("aria-pressed",String(on));
-    if(mode==="group"&&p.key==="b")b.classList.add("outline");
-    const im=document.createElement("img");im.src=p.thumb;im.alt="";
-    const t=document.createElement("span");t.textContent=mode==="group"&&p.key==="b"?"B outline":p.name;
-    b.append(im,t);b.addEventListener("click",()=>mode==="one"?select(p):toggle(p.key));cell.append(b);
-    if(mode==="group"&&gi>=0){const n=document.createElement("span");n.className="badge";n.textContent=String(gi+1);cell.append(n)}
-    if(p.own){
-      const d=document.createElement("button");d.className="del";d.textContent="×";d.setAttribute("aria-label","Delete "+p.name);
-      d.addEventListener("click",()=>{
-        if(!d.classList.contains("sure")){d.classList.add("sure");d.textContent="Delete?";clearTimeout(sureT);sureT=setTimeout(renderGrid,3000);return}
-        custom=custom.filter(c=>c.key!==p.key);writeLS(KEY,custom);group=group.filter(k=>k!==p.key);
-        if(cur.key===p.key)cur=BASE[0];if(mode==="one")select(cur);else{renderGrid();buildGroup()}});
-      cell.append(d)}
-    g.append(cell);
-  }
-}
-
-async function applyTexture(){
-  if(mode!=="one"||!cur.own||!mv.model)return;
-  const m=mv.model.materials.find(x=>x.name==="print");if(!m)return;
-  m.pbrMetallicRoughness.baseColorTexture.setTexture(await mv.createTexture(cur.img));
-}
-function setSrc(src){if(blobUrl&&src!==blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}if(mv.getAttribute("src")!==src)mv.src=src}
-function select(p){
-  cur=p;$("nowName").textContent=p.name;
-  const l=$("nowLink");if(p.link&&p.link.startsWith("https://")){l.href=p.link;l.hidden=false}else l.hidden=true;
-  if(mv.getAttribute("src")===p.src)applyTexture();else setSrc(p.src);
-  renderGrid();
-}
-mv.addEventListener("load",()=>applyTexture());
-
-function setMode(m){
-  mode=m;$("mOne").setAttribute("aria-pressed",String(m==="one"));$("mGroup").setAttribute("aria-pressed",String(m==="group"));
-  $("groupBar").hidden=m!=="group";
-  mv.cameraOrbit=m==="group"?"0deg 90deg auto":"0deg 90deg 1.5m";mv.cameraTarget=m==="group"?"auto auto auto":"0m -0.035m 0m";
-  if(m==="one")select(cur);else{if(!group.length)group=["b"];renderGrid();buildGroup()}
-}
-$("mOne").addEventListener("click",()=>setMode("one"));
-$("mGroup").addEventListener("click",()=>setMode("group"));
-document.querySelectorAll(".lay [data-lay]").forEach(b=>b.addEventListener("click",()=>{lay=b.dataset.lay;document.querySelectorAll(".lay [data-lay]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));buildGroup()}));
-$("gClear").addEventListener("click",()=>{group=[];renderGrid();buildGroup()});
-function toggle(k){
-  const i=group.indexOf(k);
-  if(i>=0)group.splice(i,1);
-  else{if(k!=="b"&&group.filter(x=>x!=="b").length>=MAXG){$("nowName").textContent=`Up to ${MAXG} posters plus the B outline`;return}group.push(k)}
-  renderGrid();buildGroup();
-}
-
-const f32=a=>new Uint8Array(new Float32Array(a).buffer);
-const u16=a=>new Uint8Array(new Uint16Array(a).buffer);
-function boxQuads(cx,cy,cz,sx,sy,sz,frontOnly){
-  const x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
-  const front=[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]];
-  if(frontOnly)return[front];
-  return[front,[[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]],[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]],
-    [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]],[[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]],[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]]];
-}
-function makeGlb(items){
-  const chunks=[];let len=0;const views=[],accessors=[],materials=[],textures=[],images=[],nodes=[],meshes=[];
-  const add=(u8,target)=>{const pad=(4-len%4)%4;if(pad){chunks.push(new Uint8Array(pad));len+=pad}const v={buffer:0,byteOffset:len,byteLength:u8.length};if(target)v.target=target;views.push(v);chunks.push(u8);len+=u8.length;return views.length-1};
-  const acc=(u8,comp,type,count,target,mm)=>{const a={bufferView:add(u8,target),componentType:comp,count,type};if(mm){a.min=mm[0];a.max=mm[1]}accessors.push(a);return accessors.length-1};
-  const prim=(quads,mat)=>{
-    const P=[],N=[],T=[],I=[];
-    for(const q of quads){const b=P.length/3;for(let i=0;i<4;i++){P.push(...q[i]);N.push(...q[4])}T.push(0,1,1,1,1,0,0,0);I.push(b,b+1,b+2,b,b+2,b+3)}
-    const mn=[0,1,2].map(i=>Math.min(...P.filter((_,j)=>j%3===i))),mx=[0,1,2].map(i=>Math.max(...P.filter((_,j)=>j%3===i)));
-    return{attributes:{POSITION:acc(f32(P),5126,"VEC3",P.length/3,34962,[mn,mx]),NORMAL:acc(f32(N),5126,"VEC3",N.length/3,34962),TEXCOORD_0:acc(f32(T),5126,"VEC2",T.length/2,34962)},indices:acc(u16(I),5123,"SCALAR",I.length,34963),material:mat};
-  };
-  materials.push({name:"edge",pbrMetallicRoughness:{baseColorFactor:[.18,.18,.19,1],metallicFactor:.6,roughnessFactor:.4}});
-  materials.push({name:"outline",pbrMetallicRoughness:{baseColorFactor:[1,.42,.08,1],metallicFactor:0,roughnessFactor:.8},emissiveFactor:[1,.42,.08]});
-  const D=0.01,T=0.012;
-  for(const it of items){
-    let mesh;
-    if(it.jpeg){
-      images.push({bufferView:add(it.jpeg),mimeType:"image/jpeg"});textures.push({source:images.length-1,sampler:0});
-      materials.push({name:"print",pbrMetallicRoughness:{baseColorTexture:{index:textures.length-1},metallicFactor:0,roughnessFactor:.55}});
-      const q=boxQuads(0,0,0,PW,PH,D);mesh={primitives:[prim([q[0]],materials.length-1),prim(q.slice(1),0)]};
-    }else{
-      const bars=[[0,PH/2-T/2,PW,T],[0,-PH/2+T/2,PW,T],[-PW/2+T/2,0,T,PH],[PW/2-T/2,0,T,PH]].flatMap(([x,y,w,h])=>boxQuads(x,y,-D/2+0.002,w,h,0.004));
-      mesh={primitives:[prim(bars,1)]};
-    }
-    meshes.push(mesh);nodes.push({mesh:meshes.length-1,translation:[it.x,it.y,0]});
-  }
-  const pad=(4-len%4)%4;if(pad){chunks.push(new Uint8Array(pad));len+=pad}
-  const gltf={asset:{version:"2.0",generator:"poster-ar"},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes,materials,accessors,bufferViews:views,buffers:[{byteLength:len}]};
-  if(images.length){gltf.images=images;gltf.textures=textures;gltf.samplers=[{magFilter:9729,minFilter:9987,wrapS:33071,wrapT:33071}]}
-  let js=new TextEncoder().encode(JSON.stringify(gltf));const jp=(4-js.length%4)%4;if(jp){const t=new Uint8Array(js.length+jp);t.set(js);t.fill(32,js.length);js=t}
-  const out=new Uint8Array(12+8+js.length+8+len),dv=new DataView(out.buffer);
-  dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,out.length,true);
-  dv.setUint32(12,js.length,true);dv.setUint32(16,0x4E4F534A,true);out.set(js,20);
-  let o=20+js.length;dv.setUint32(o,len,true);dv.setUint32(o+4,0x004E4942,true);o+=8;
-  for(const c of chunks){out.set(c,o);o+=c.length}
-  return out;
-}
-function positions(n){
-  const pos=[...Array(n)].map((_,i)=>lay==="row"?[i*(PW+GAP),0]:lay==="col"?[0,-i*(PH+GAP)]:[(i%2)*(PW+GAP),-Math.floor(i/2)*(PH+GAP)]);
-  const xs=pos.map(p=>p[0]),ys=pos.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
-  return pos.map(([x,y])=>[x-cx,y-cy]);
-}
-async function buildGroup(){
-  const seq=++buildSeq;
-  const ps=group.map(byKey).filter(Boolean);
-  const names=ps.map(p=>p.key==="b"?"B outline":p.name);
-  $("nowName").textContent=ps.length?names.join(" · "):"Tap posters to build a group";$("nowLink").hidden=true;
-  if(!ps.length)return;
-  const pos=positions(ps.length);
-  const items=await Promise.all(ps.map(async(p,i)=>({x:pos[i][0],y:pos[i][1],jpeg:p.key==="b"?null:new Uint8Array(await fetch(p.full).then(r=>r.arrayBuffer()))})));
-  if(seq!==buildSeq||mode!=="group")return;
-  const url=URL.createObjectURL(new Blob([makeGlb(items)],{type:"model/gltf-binary"}));
-  const old=blobUrl;blobUrl=url;mv.src=url;if(old)setTimeout(()=>URL.revokeObjectURL(old),2000);
-}
-
-mv.addEventListener("ar-status",e=>{if(e.detail.status==="failed")showWarn("The AR camera couldn't start. Check that Google Play Services for AR is installed and up to date, then try again.")});
-function showWarn(t){$("noAr").textContent=t;$("noAr").hidden=false}
-setTimeout(()=>{
-  if(window.top!==window)showWarn("AR can't start inside this preview. Open the app's own link in Chrome on your phone.");
-  else if(!mv.canActivateAR)showWarn("AR isn't available in this browser. Open this page in Chrome on your Android phone.");
-},2500);
-
-const cv=$("cv"),ctx=cv.getContext("2d");
-let crop=null;
-const coverScale=im=>Math.max(cv.width/im.width,cv.height/im.height);
-function clampCrop(){
-  const s=coverScale(crop.im)*crop.z,w=crop.im.width*s,h=crop.im.height*s;
-  crop.x=Math.min((w-cv.width)/2,Math.max(-(w-cv.width)/2,crop.x));
-  crop.y=Math.min((h-cv.height)/2,Math.max(-(h-cv.height)/2,crop.y));
-}
-function drawCrop(){
-  clampCrop();
-  const s=coverScale(crop.im)*crop.z,w=crop.im.width*s,h=crop.im.height*s;
-  ctx.fillStyle="#ddd";ctx.fillRect(0,0,cv.width,cv.height);
-  ctx.drawImage(crop.im,(cv.width-w)/2+crop.x,(cv.height-h)/2+crop.y,w,h);
-}
-function loadPicture(blob){
-  return new Promise((res,rej)=>{
-    const u=URL.createObjectURL(blob),im=new Image();
-    im.onload=()=>{URL.revokeObjectURL(u);crop={im,z:1,x:0,y:0};$("zoom").value="1";$("crop").hidden=false;drawCrop();res()};
-    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("bad image"))};
-    im.src=u;
-  });
-}
-let drag=null;
-$("cropbox").addEventListener("pointerdown",e=>{if(!crop)return;drag={x:e.clientX,y:e.clientY,cx:crop.x,cy:crop.y};$("cropbox").setPointerCapture(e.pointerId)});
-$("cropbox").addEventListener("pointermove",e=>{if(!drag)return;const k=cv.width/$("cropbox").clientWidth;crop.x=drag.cx+(e.clientX-drag.x)*k;crop.y=drag.cy+(e.clientY-drag.y)*k;drawCrop()});
-const endDrag=()=>{drag=null};
-$("cropbox").addEventListener("pointerup",endDrag);$("cropbox").addEventListener("pointercancel",endDrag);
-$("zoom").addEventListener("input",()=>{if(!crop)return;crop.z=+$("zoom").value;drawCrop()});
-
-const linkOk=v=>/^https:\/\/(www\.)?displate\.com\//i.test(v);
-const findLink=t=>{const m=String(t||"").match(/https:\/\/(?:www\.)?displate\.com\/[^\s"'<>]+/i);return m?m[0]:""};
-const cleanTitle=t=>String(t||"").replace(/\s*[|–—-]\s*displate.*$/i,"").replace(/\s+by\s+.+$/i,"").trim().slice(0,30);
-const saveDraft=()=>writeLS(DRAFT,{link:$("aLink").value.trim(),title:$("aTitle").value.trim()});
-const syncDl=()=>{$("openDl").disabled=!linkOk($("aLink").value.trim())};
-$("aLink").addEventListener("input",()=>{syncDl();saveDraft()});
-$("aTitle").addEventListener("input",saveDraft);
-$("pick").addEventListener("click",()=>$("aFile").click());
-$("aFile").addEventListener("change",async()=>{const f=$("aFile").files[0];if(!f)return;try{await loadPicture(f);msg("Picture ready. Line it up, add a title, then Add poster.")}catch(e){msg("That file isn't a usable picture.")}});
-$("openDl").addEventListener("click",()=>{saveDraft();window.open($("aLink").value.trim(),"_blank","noopener");msg("On Displate, long-press the poster picture → Share image → Poster AR.")});
-$("aGo").addEventListener("click",()=>{
-  const name=$("aTitle").value.trim(),link=$("aLink").value.trim();
-  if(!crop)return msg("Add a picture first: From your photos, or share it from Displate.");
-  if(!name)return msg("Add a title.");
-  if(link&&!linkOk(link))return msg("That isn't a Displate link. Leave it empty or paste one from displate.com.");
-  const p={key:"own-"+Date.now(),name,link,img:cv.toDataURL("image/jpeg",0.85)};custom.push(p);
-  if(!writeLS(KEY,custom)){custom.pop();return msg("This app's storage on your phone is full. Delete one of your posters first.")}
-  crop=null;$("crop").hidden=true;$("aFile").value="";$("aTitle").value="";$("aLink").value="";syncDl();localStorage.removeItem(DRAFT);
-  msg("Added.");if(mode==="one")select(own(p));else renderGrid();window.scrollTo({top:0,behavior:"smooth"});
-});
-
-async function takeShared(){
-  const q=new URLSearchParams(location.search);if(!q.has("shared"))return;
-  history.replaceState(null,"",location.pathname);
-  try{
-    const c=await caches.open(SHARE_CACHE);
-    const meta=await c.match("meta").then(r=>r?r.json():{}).catch(()=>({}));
-    const img=await c.match("image").then(r=>r?r.blob():null);
-    await c.delete("meta");await c.delete("image");
-    const link=findLink(meta.url)||findLink(meta.text);if(link&&!$("aLink").value)$("aLink").value=link;
-    if(!$("aTitle").value&&meta.title)$("aTitle").value=cleanTitle(meta.title);
-    syncDl();saveDraft();
-    $("addCard").scrollIntoView({block:"start"});
-    if(img&&img.size){await loadPicture(img);msg($("aTitle").value?"Picture ready. Line it up, then Add poster.":"Picture ready. Add a title, then Add poster.")}
-    else msg(link?"Link received. Now long-press the poster picture on Displate → Share image → Poster AR.":"Nothing usable was shared. Share the poster picture itself.");
-  }catch(e){msg("Couldn't read what was shared. Try again, or download the picture and use From your photos.")}
-}
-
-{const d=readLS(DRAFT,{});if(d.link)$("aLink").value=d.link;if(d.title)$("aTitle").value=d.title;syncDl()}
-select(BASE[0]);
-takeShared();
-const local=["localhost","127.0.0.1"].includes(location.hostname);
-if("serviceWorker" in navigator&&(location.protocol==="https:"||local)&&window.top===window)navigator.serviceWorker.register("sw.js").catch(()=>{});
-</script>
+<div id="ar" hidden>
+  <div id="simHost"></div>
+  <div class="top">
+    <button class="circle glass ui" id="arClose" aria-label="Close camera"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="status glass" role="status"><span class="dot" id="stDot"></span><span id="stText">Looking for a wall…</span></div>
+    <button class="circle glass ui" id="arUndo" aria-label="Undo last poster"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+  </div>
+  <div id="gapTag" hidden>8 cm</div>
+  <div id="hint" class="glass" aria-live="polite">Pick a poster below</div>
+  <div id="bar" class="glass ui" hidden>
+    <div style="display:flex;gap:2px">
+      <button data-by="start" aria-label="Half left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 3v18"/><rect x="8" y="6" width="10" height="4" rx="1"/><rect x="8" y="14" width="6" height="4" rx="1"/></svg></button>
+      <button data-by="centre" aria-label="Centred"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18"/><rect x="6" y="6" width="12" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/></svg></button>
+      <button data-by="end" aria-label="Half right"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 3v18"/><rect x="6" y="6" width="10" height="4" rx="1"/><rect x="10" y="14" width="6" height="4" rx="1"/></svg></button>
+    </div>
+    <div class="gap">
+      <button id="gapMinus" aria-label="Smaller gap">−</button><span id="gapVal">8 cm</span><button id="gapPlus" aria-label="Bigger gap">+</button>
+    </div>
+    <button id="barMore" aria-label="More align tools" style="width:44px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  </div>
+  <div id="sheet" class="ui" hidden>
+    <div class="handle"></div>
+    <div class="shTop">
+      <div class="shTitle"><img id="shThumb" alt=""><div><b>Align <span id="shName" style="font-size:17px;color:#fff"></span></b><span id="shSub"></span></div></div>
+      <div style="display:flex;gap:8px;flex:none">
+        <button class="trash" id="shRemove" aria-label="Remove from the wall"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></button>
+        <button class="done" id="shDone">Done</button>
+      </div>
+    </div>
+    <div class="srow"><span>Line up with</span><div class="chips" id="shRefs"></div></div>
+    <div class="srow"><span>Put it</span><div class="dirs">
+      <button data-dir="above" aria-label="Above"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <button data-dir="below" aria-label="Below"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+      <button data-dir="left" aria-label="Left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <button data-dir="right" aria-label="Right"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div></div>
+    <div class="srow"><span>Line up by</span><div class="seg"><button data-sby="start">Half left</button><button data-sby="centre">Centred</button><button data-sby="end">Half right</button></div></div>
+    <div class="srow"><span>Gap</span><div class="step"><button id="shGapMinus" aria-label="Smaller gap">−</button><b id="shGap">8 cm</b><button id="shGapPlus" aria-label="Bigger gap">+</button></div></div>
+    <div class="srow" id="shDepth"><span>Outline vs real B</span><div class="dirs"><button class="ob" id="shBigger">Bigger than B</button><button class="ob" id="shSmaller">Smaller than B</button></div></div>
+  </div>
+  <div id="strip" class="glass ui"></div>
+</div>
+<script type="module" src="app.js"></script>
 </body>
 </html>
