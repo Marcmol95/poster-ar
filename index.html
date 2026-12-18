@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1816">
+<title>Poster AR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<script type="module" src="lib/model-viewer.min.js"></script>
+<style>
+:root{--bg:#f4f1ec;--card:#fffdf9;--ink:#1d1a17;--muted:#6f675e;--line:#e2dcd3;--acc:#c2410c;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:4px 0 2px}
+h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-top:12px}
+model-viewer{width:100%;height:52vh;min-height:320px;max-height:520px;background:linear-gradient(#ebe6de,#e2dcd2);border-radius:var(--r);--poster-color:transparent}
+.arbtn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);min-height:52px;padding:0 22px;border:0;border-radius:999px;background:var(--acc);color:#fff;font:600 16px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.18);white-space:nowrap}
+.now{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px}
+.now b{font-size:17px}
+.now a{color:var(--muted);font-size:14px}
+.note{font-size:14px;color:var(--muted);margin:8px 0 0}
+.warn{background:#fff4e8;border:1px solid #f3c89c;color:#7a3a0c;border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cell{position:relative;display:grid}
+.tile{display:grid;gap:4px;padding:6px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:12px;color:var(--ink);text-align:center;min-height:44px}
+.tile img{width:100%;aspect-ratio:32/45;object-fit:cover;border-radius:4px;display:block}
+.tile[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px rgba(194,65,12,.2)}
+.del{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:#1d1a17;color:#fff;font-size:15px;line-height:1}
+.del.sure{background:var(--acc);width:auto;padding:0 8px;border-radius:999px;font-size:12px}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin-bottom:10px}
+input{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;width:100%}
+input[type=range]{padding:0;border:0;background:none;min-height:32px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:600}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn:disabled{opacity:.45}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#crop[hidden]{display:none}
+.cropbox{width:min(250px,70vw);aspect-ratio:32/45;margin:0 auto 8px;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(0,0,0,.12);touch-action:none;cursor:grab}
+.cropbox canvas{width:100%;height:100%;display:block}
+ol{margin:0;padding-left:20px;font-size:14px}
+ol li{margin:4px 0}
+details{margin-top:10px;font-size:14px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Poster AR</h1>
+  <p class="sub">Pick a poster, tap <b>View on my wall</b>, aim at the wall. Real size: 32 × 45 cm.</p>
+
+  <model-viewer id="mv" src="models/b.glb" alt="Selected poster in 3D"
+    ar ar-modes="webxr scene-viewer quick-look" ar-placement="wall" ar-scale="fixed"
+    camera-controls touch-action="pan-y" camera-orbit="0deg 90deg 1.5m" camera-target="0m -0.035m 0m" interaction-prompt="none"
+    shadow-intensity="0.5" exposure="1.05">
+    <button slot="ar-button" class="arbtn">View on my wall</button>
+    <div slot="progress-bar"></div>
+  </model-viewer>
+  <div class="now"><b id="nowName">B</b><a id="nowLink" target="_blank" rel="noopener">Displate ↗</a></div>
+  <div class="warn" id="noAr" hidden></div>
+
+  <section class="card">
+    <h2>Posters</h2>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="card" id="addCard">
+    <h2>Add a poster</h2>
+    <div class="row">
+      <button class="btn pri" id="pick">From your photos</button>
+      <button class="btn" id="openDl" disabled>Get picture from Displate</button>
+    </div>
+    <input id="aFile" type="file" accept="image/*" hidden>
+    <div id="crop" hidden>
+      <div class="cropbox" id="cropbox"><canvas id="cv" width="500" height="700"></canvas></div>
+      <label>Zoom<input id="zoom" type="range" min="1" max="4" step="0.01" value="1"></label>
+      <p class="note" style="margin:-4px 0 10px">Drag the picture so the poster fills the frame.</p>
+    </div>
+    <label>Displate link (optional)<input id="aLink" type="url" inputmode="url" placeholder="https://displate.com/displate/…" autocomplete="off"></label>
+    <label>Title<input id="aTitle" maxlength="30" autocomplete="off"></label>
+    <button class="btn pri" id="aGo">Add poster</button>
+    <p class="note" id="aMsg" aria-live="polite"></p>
+    <details>
+      <summary>Adding from Displate</summary>
+      <ol>
+        <li>Paste the link above and tap <b>Get picture from Displate</b>, or just browse Displate in Chrome.</li>
+        <li>Long-press the poster picture, tap <b>Share image</b>, and pick <b>Poster AR</b>.</li>
+        <li>You land back here with the picture ready. Check the title and tap <b>Add poster</b>.</li>
+      </ol>
+      <p class="note">Sharing to Poster AR only works once the app is installed (Chrome menu → Add to Home screen). Without it: long-press → Download image, then use From your photos.</p>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Getting a good placement</h2>
+    <ol>
+      <li>Stand 1.5–2 m from the wall and move the phone slowly left and right until the poster sits on the wall.</li>
+      <li>Plain white walls are hard for the camera to read. Include a door frame, the radiator or a real poster in view.</li>
+      <li>Drag the poster to move it along the wall. Size stays real.</li>
+    </ol>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const BASE=[["b","B (hung)",11178842],["rocket","Rocket",9024762],["a","A",6198488],["nightsky","Night sky",9110728],["waterfall","Waterfall",7624013],["ancients","Ancients",8184468],["c","C",3892217],["voyager","Voyager",7638240],["pyramids","Pyramids",6487814],["blackhole","Black hole",11092111],["carina","Webb",5684024],["jungle","Jungle",7172825],["astroup","Astronaut",8916965],["kodama","Kodama",11322999],["spyfam","Spy x Family",8794205],["mountain","Mountain",7339144],["mononoke","Mononoke",11388446],["newspace","New adventure",6366456]]
+  .map(([key,name,id])=>({key,name,link:"https://displate.com/displate/"+id,thumb:`img/${key}.jpg`,src:`models/${key}.glb`}));
+const KEY="poster-ar-custom",DRAFT="poster-ar-draft",SHARE_CACHE="poster-ar-share";
+const readLS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v??d}catch(e){return d}};
+const writeLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let custom=readLS(KEY,[]),cur=BASE[0],sureT=null;
+const own=c=>({...c,thumb:c.img,src:"models/custom.glb",own:true});
+const all=()=>[...BASE,...custom.map(own)];
+const mv=$("mv"),msg=t=>{$("aMsg").textContent=t};
+
+function renderGrid(){
+  const g=$("grid");g.textContent="";
+  for(const p of all()){
+    const cell=document.createElement("div");cell.className="cell";
+    const b=document.createElement("button");b.className="tile";b.setAttribute("aria-pressed",String(p.key===cur.key));
+    const im=document.createElement("img");im.src=p.thumb;im.alt="";
+    const t=document.createElement("span");t.textContent=p.name;
+    b.append(im,t);b.addEventListener("click",()=>select(p));cell.append(b);
+    if(p.own){
+      const d=document.createElement("button");d.className="del";d.textContent="×";d.setAttribute("aria-label","Delete "+p.name);
+      d.addEventListener("click",()=>{
+        if(!d.classList.contains("sure")){d.classList.add("sure");d.textContent="Delete?";clearTimeout(sureT);sureT=setTimeout(renderGrid,3000);return}
+        custom=custom.filter(c=>c.key!==p.key);writeLS(KEY,custom);if(cur.key===p.key)select(BASE[0]);else renderGrid()});
+      cell.append(d)}
+    g.append(cell);
+  }
+}
+async function applyTexture(){
+  if(!cur.own||!mv.model)return;
+  const m=mv.model.materials.find(x=>x.name==="print");if(!m)return;
+  m.pbrMetallicRoughness.baseColorTexture.setTexture(await mv.createTexture(cur.img));
+}
+function select(p){
+  cur=p;$("nowName").textContent=p.name;
+  const l=$("nowLink");if(p.link&&p.link.startsWith("https://")){l.href=p.link;l.hidden=false}else l.hidden=true;
+  if(mv.getAttribute("src")===p.src)applyTexture();else mv.src=p.src;
+  renderGrid();
+}
+mv.addEventListener("load",()=>applyTexture());
+mv.addEventListener("ar-status",e=>{if(e.detail.status==="failed")showWarn("The AR camera couldn't start. Check that Google Play Services for AR is installed and up to date, then try again.")});
+function showWarn(t){$("noAr").textContent=t;$("noAr").hidden=false}
+setTimeout(()=>{
+  if(window.top!==window)showWarn("AR can't start inside this preview. Open the app's own link in Chrome on your phone.");
+  else if(!mv.canActivateAR)showWarn("AR isn't available in this browser. Open this page in Chrome on your Android phone.");
+},2500);
+
+const cv=$("cv"),ctx=cv.getContext("2d");
+let crop=null;
+const coverScale=im=>Math.max(cv.width/im.width,cv.height/im.height);
+function clampCrop(){
+  const s=coverScale(crop.im)*crop.z,w=crop.im.width*s,h=crop.im.height*s;
+  crop.x=Math.min((w-cv.width)/2,Math.max(-(w-cv.width)/2,crop.x));
+  crop.y=Math.min((h-cv.height)/2,Math.max(-(h-cv.height)/2,crop.y));
+}
+function drawCrop(){
+  clampCrop();
+  const s=coverScale(crop.im)*crop.z,w=crop.im.width*s,h=crop.im.height*s;
+  ctx.fillStyle="#ddd";ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.drawImage(crop.im,(cv.width-w)/2+crop.x,(cv.height-h)/2+crop.y,w,h);
+}
+function loadPicture(blob){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(blob),im=new Image();
+    im.onload=()=>{URL.revokeObjectURL(u);crop={im,z:1,x:0,y:0};$("zoom").value="1";$("crop").hidden=false;drawCrop();res()};
+    im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("bad image"))};
+    im.src=u;
+  });
+}
+let drag=null;
+$("cropbox").addEventListener("pointerdown",e=>{if(!crop)return;drag={x:e.clientX,y:e.clientY,cx:crop.x,cy:crop.y};$("cropbox").setPointerCapture(e.pointerId)});
+$("cropbox").addEventListener("pointermove",e=>{if(!drag)return;const k=cv.width/$("cropbox").clientWidth;crop.x=drag.cx+(e.clientX-drag.x)*k;crop.y=drag.cy+(e.clientY-drag.y)*k;drawCrop()});
+const endDrag=()=>{drag=null};
+$("cropbox").addEventListener("pointerup",endDrag);$("cropbox").addEventListener("pointercancel",endDrag);
+$("zoom").addEventListener("input",()=>{if(!crop)return;crop.z=+$("zoom").value;drawCrop()});
+
+const linkOk=v=>/^https:\/\/(www\.)?displate\.com\//i.test(v);
+const findLink=t=>{const m=String(t||"").match(/https:\/\/(?:www\.)?displate\.com\/[^\s"'<>]+/i);return m?m[0]:""};
+const cleanTitle=t=>String(t||"").replace(/\s*[|–—-]\s*displate.*$/i,"").replace(/\s+by\s+.+$/i,"").trim().slice(0,30);
+const saveDraft=()=>writeLS(DRAFT,{link:$("aLink").value.trim(),title:$("aTitle").value.trim()});
+const syncDl=()=>{$("openDl").disabled=!linkOk($("aLink").value.trim())};
+$("aLink").addEventListener("input",()=>{syncDl();saveDraft()});
+$("aTitle").addEventListener("input",saveDraft);
+$("pick").addEventListener("click",()=>$("aFile").click());
+$("aFile").addEventListener("change",async()=>{const f=$("aFile").files[0];if(!f)return;try{await loadPicture(f);msg("Picture ready. Line it up, add a title, then Add poster.")}catch(e){msg("That file isn't a usable picture.")}});
+$("openDl").addEventListener("click",()=>{saveDraft();window.open($("aLink").value.trim(),"_blank","noopener");msg("On Displate, long-press the poster picture → Share image → Poster AR.")});
+$("aGo").addEventListener("click",()=>{
+  const name=$("aTitle").value.trim(),link=$("aLink").value.trim();
+  if(!crop)return msg("Add a picture first: From your photos, or share it from Displate.");
+  if(!name)return msg("Add a title.");
+  if(link&&!linkOk(link))return msg("That isn't a Displate link. Leave it empty or paste one from displate.com.");
+  const p={key:"own-"+Date.now(),name,link,img:cv.toDataURL("image/jpeg",0.85)};custom.push(p);
+  if(!writeLS(KEY,custom)){custom.pop();return msg("This app's storage on your phone is full. Delete one of your posters first.")}
+  crop=null;$("crop").hidden=true;$("aFile").value="";$("aTitle").value="";$("aLink").value="";syncDl();localStorage.removeItem(DRAFT);
+  msg("Added.");select(own(p));window.scrollTo({top:0,behavior:"smooth"});
+});
+
+async function takeShared(){
+  const q=new URLSearchParams(location.search);if(!q.has("shared"))return;
+  history.replaceState(null,"",location.pathname);
+  try{
+    const c=await caches.open(SHARE_CACHE);
+    const meta=await c.match("meta").then(r=>r?r.json():{}).catch(()=>({}));
+    const img=await c.match("image").then(r=>r?r.blob():null);
+    await c.delete("meta");await c.delete("image");
+    const link=findLink(meta.url)||findLink(meta.text);if(link&&!$("aLink").value)$("aLink").value=link;
+    if(!$("aTitle").value&&meta.title)$("aTitle").value=cleanTitle(meta.title);
+    syncDl();saveDraft();
+    $("addCard").scrollIntoView({block:"start"});
+    if(img&&img.size){await loadPicture(img);msg($("aTitle").value?"Picture ready. Line it up, then Add poster.":"Picture ready. Add a title, then Add poster.")}
+    else msg(link?"Link received. Now long-press the poster picture on Displate → Share image → Poster AR.":"Nothing usable was shared. Share the poster picture itself.");
+  }catch(e){msg("Couldn't read what was shared. Try again, or download the picture and use From your photos.")}
+}
+
+{const d=readLS(DRAFT,{});if(d.link)$("aLink").value=d.link;if(d.title)$("aTitle").value=d.title;syncDl()}
+select(BASE[0]);
+takeShared();
+const local=["localhost","127.0.0.1"].includes(location.hostname);
+if("serviceWorker" in navigator&&(location.protocol==="https:"||local)&&window.top===window)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
