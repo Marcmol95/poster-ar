@@ -1,11 +1,11 @@
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Group, Mesh, BoxGeometry, PlaneGeometry, RingGeometry, CircleGeometry,
   MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, TextureLoader, SRGBColorSpace,
-  Vector3, Vector2, Quaternion, Matrix4, Raycaster, Ray,
+  Vector3, Vector2, Quaternion, Matrix4, Raycaster, Ray, CanvasTexture, RepeatWrapping, DoubleSide,
 } from "three";
 
 const $ = (id) => document.getElementById(id);
-const W = 0.32, H = 0.45, D = 0.01, GAP0 = 0.08, STEP = 0.01, DEPTH_STEP = 0.015;
+const W = 0.32, H = 0.45, D = 0.01, GAP0 = 0.08, STEP = 0.01, DEPTH_STEP = 0.015, MIN_MARK = 0.3;
 const BASE = [["b", "B", 11178842], ["rocket", "Rocket", 9024762], ["a", "A", 6198488], ["nightsky", "Night sky", 9110728], ["waterfall", "Waterfall", 7624013], ["ancients", "Ancients", 8184468], ["c", "C", 3892217], ["voyager", "Voyager", 7638240], ["pyramids", "Pyramids", 6487814], ["blackhole", "Black hole", 11092111], ["carina", "Webb", 5684024], ["jungle", "Jungle", 7172825], ["astroup", "Astronaut", 8916965], ["kodama", "Kodama", 11322999], ["spyfam", "Spy x Family", 8794205], ["mountain", "Mountain", 7339144], ["mononoke", "Mononoke", 11388446], ["newspace", "New adventure", 6366456]]
   .map(([key, name, id]) => ({ key, name, link: "https://displate.com/displate/" + id, thumb: `img/${key}.jpg`, full: `img/full/${key}.jpg` }));
 const OUTLINE = { key: "outline", name: "B outline", outline: true, thumb: "img/b.jpg" };
@@ -16,18 +16,20 @@ const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); re
 let custom = readLS(KEY, []);
 const lib = () => [OUTLINE, ...BASE, ...custom.map((c) => ({ ...c, thumb: c.img, full: c.img, own: true }))];
 
-const S = { session: null, sim: false, walls: [], items: [], pick: null, sel: null, cand: null, drag: null, lastTap: null, nextId: 1, hitSource: null, sheet: false };
+const S = { session: null, sim: false, walls: [], items: [], pick: null, sel: null, drag: null, lastTap: null, nextId: 1, hitSource: null, sheet: false,
+  floorY: null, marks: [], marking: true, active: null, center: null, camPos: new Vector3(), flashUntil: 0 };
 window.__S = S;
 
-let renderer, scene, camera, reticle, guide = null;
+let renderer, scene, camera, reticle, guide = null, markGroup, simStage = null;
 const loader = new TextureLoader();
 const texCache = new Map();
 const UP = new Vector3(0, 1, 0);
 const edgeMat = new MeshStandardMaterial({ color: 0x2e2e30, metalness: 0.6, roughness: 0.4 });
 const orangeMat = new MeshBasicMaterial({ color: 0xf97316 });
-const whiteMat = new MeshBasicMaterial({ color: 0xffffff });
+const whiteMat = new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide });
 const pickMat = new MeshBasicMaterial({ transparent: true, opacity: 0.02, depthWrite: false });
 const boxG = new BoxGeometry(W, H, D);
+let gridMat;
 
 function tex(url) {
   if (!texCache.has(url)) { const t = loader.load(url); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; texCache.set(url, t); }
@@ -39,6 +41,11 @@ function bars(w, h, t, mat, z) {
     const m = new Mesh(new BoxGeometry(bw, bh, 0.003), mat); m.position.set(x, y, 0); g.add(m);
   }
   g.position.z = z; return g;
+}
+function dotTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const x = c.getContext("2d"); x.fillStyle = "rgba(255,255,255,0.95)"; x.beginPath(); x.arc(32, 32, 3.2, 0, Math.PI * 2); x.fill();
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; return t;
 }
 
 function initThree() {
@@ -55,6 +62,9 @@ function initThree() {
   reticle.add(new Mesh(new RingGeometry(0.05, 0.062, 40), whiteMat));
   reticle.add(new Mesh(new CircleGeometry(0.008, 16), whiteMat));
   reticle.visible = false; scene.add(reticle);
+  markGroup = new Group(); scene.add(markGroup);
+  const gt = dotTexture(); gt.repeat.set(3 / 0.15, 2.6 / 0.15);
+  gridMat = new MeshBasicMaterial({ map: gt, transparent: true, opacity: 0, depthWrite: false });
   addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 }
 
@@ -63,35 +73,57 @@ function basis(n) {
   const x = new Vector3().crossVectors(UP, z).normalize();
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, UP.clone(), z));
 }
+const FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const refSpace = () => renderer.xr.getReferenceSpace();
 const v3 = (p) => new Vector3(p.x, p.y, p.z);
-
-function makeWall(p, n, frame) {
-  const w = { id: S.nextId++, n: n.clone(), base: p.clone(), depth: 0, anchor: null, group: new Group() };
-  w.group.quaternion.copy(basis(n)); scene.add(w.group); placeWall(w); S.walls.push(w);
-  if (frame && frame.createAnchor && !S.sim) {
-    try {
-      const q = w.group.quaternion;
-      frame.createAnchor(new XRRigidTransform({ x: p.x, y: p.y, z: p.z }, { x: q.x, y: q.y, z: q.z, w: q.w }), refSpace()).then((a) => { w.anchor = a; }).catch(() => {});
-    } catch (e) { /* anchors are optional */ }
-  }
-  return w;
-}
-function placeWall(w) { w.group.position.copy(w.base).addScaledVector(w.n, w.depth); w.group.updateMatrixWorld(true); }
 
 function hitPlane(ray, origin, n) {
   const den = ray.direction.dot(n); if (Math.abs(den) < 1e-4) return null;
   const t = origin.clone().sub(ray.origin).dot(n) / den;
   return t > 0 ? { t, point: ray.origin.clone().addScaledVector(ray.direction, t) } : null;
 }
-const wallHit = (ray, w) => (ray.direction.dot(w.n) > -0.15 ? null : hitPlane(ray, w.group.position, w.n));
+const floorHit = (ray) => (S.floorY == null || ray.direction.y > -0.05 ? null : hitPlane(ray, new Vector3(0, S.floorY, 0), UP));
+const wallHit = (ray, w) => (ray.direction.dot(w.n) > -0.1 ? null : hitPlane(ray, w.group.position, w.n));
 const toLocal = (w, p) => { w.group.updateMatrixWorld(true); return w.group.worldToLocal(p.clone()); };
+
+function markDot(p) {
+  const m = new Mesh(new CircleGeometry(0.022, 24), orangeMat); m.quaternion.copy(FLAT); m.position.copy(p).y += 0.002; markGroup.add(m);
+}
+function clearMarks() { markGroup.clear(); S.marks = []; }
+function addMark(p, frame) {
+  if (S.marks.length === 1 && p.distanceTo(S.marks[0]) < MIN_MARK) { flash("Tap a bit further along the wall"); return; }
+  S.marks.push(p.clone()); markDot(p);
+  if (S.marks.length < 2) { ui(); return; }
+  const [p1, p2] = S.marks, d = p2.clone().sub(p1); d.y = 0;
+  const line = new Mesh(new BoxGeometry(d.length(), 0.006, 0.006), orangeMat);
+  line.position.copy(p1.clone().add(p2).multiplyScalar(0.5)).y += 0.004; line.rotation.y = -Math.atan2(d.z, d.x); markGroup.add(line);
+  const n = new Vector3().crossVectors(UP, d).normalize();
+  const mid = p1.clone().add(p2).multiplyScalar(0.5);
+  if (n.dot(S.camPos.clone().sub(mid)) < 0) n.negate();
+  const w = makeWall(mid, n, frame);
+  S.active = w; S.marking = false; S.flashUntil = performance.now() + 2200;
+  flash("Wall marked. Pick a poster and double-tap the wall"); ui();
+}
+function makeWall(p, n, frame) {
+  const w = { id: S.nextId++, n: n.clone(), base: new Vector3(p.x, S.floorY, p.z), depth: 0, anchor: null, group: new Group() };
+  w.group.quaternion.copy(basis(n)); scene.add(w.group); placeWall(w); S.walls.push(w);
+  const grid = new Mesh(new PlaneGeometry(3, 2.6), gridMat); grid.position.set(0, 1.3, 0.004); w.group.add(grid); w.grid = grid;
+  if (frame && frame.createAnchor && !S.sim) {
+    try {
+      const q = w.group.quaternion, b = w.base;
+      frame.createAnchor(new XRRigidTransform({ x: b.x, y: b.y, z: b.z }, { x: q.x, y: q.y, z: q.z, w: q.w }), refSpace()).then((a) => { w.anchor = a; }).catch(() => {});
+    } catch (e) { /* anchors are optional */ }
+  }
+  return w;
+}
+function placeWall(w) { w.group.position.copy(w.base).addScaledVector(w.n, w.depth); w.group.updateMatrixWorld(true); }
 
 const byId = (id) => S.items.find((i) => i.id === id);
 const peers = (it) => S.items.filter((o) => o !== it && o.wall === it.wall);
 function nearest(it) { let b = null, bd = 1e9; for (const o of peers(it)) { const d = Math.hypot(o.u - it.u, o.v - it.v); if (d < bd) { bd = d; b = o; } } return b ? { o: b, d: bd } : null; }
 const SH = { start: -1, centre: 0, end: 1 };
 const vertical = (dir) => dir === "above" || dir === "below";
+const cm = (m) => Math.round(m * 100);
 
 function apply(it) {
   const r = it.rel; if (!r) return;
@@ -109,6 +141,7 @@ function relate(it, R, dir, by, gap) {
   it.rel = { ref: R.id, dir, by, gap }; apply(it); update(it);
 }
 function autoDir(it, R) { const du = it.u - R.u, dv = it.v - R.v; return Math.abs(dv) >= Math.abs(du) ? (dv > 0 ? "above" : "below") : (du > 0 ? "right" : "left"); }
+function root(it) { let x = it; const seen = new Set(); while (x.rel && !seen.has(x.id)) { seen.add(x.id); x = byId(x.rel.ref) || x; if (!x.rel) break; } return x; }
 
 function itemMesh(p) {
   const g = new Group();
@@ -145,20 +178,13 @@ function pickItem(ray) {
   return S.items.find((i) => i.g === o) || null;
 }
 
-function placeAt(ray, frame) {
+function placeAt(ray) {
   const p = lib().find((x) => x.key === S.pick);
-  if (!p) { hint("Pick a poster in the strip first"); return; }
-  let best = null;
-  for (const w of S.walls) { const h = wallHit(ray, w); if (h && (!best || h.t < best.h.t)) best = { w, h }; }
-  const c = S.cand;
-  if (c) {
-    const hc = hitPlane(ray, c.p, c.n);
-    const same = best && best.w.n.angleTo(c.n) < 0.35 && Math.abs(c.p.clone().sub(best.w.group.position).dot(best.w.n)) < 0.15;
-    if (hc && !same && (!best || hc.t < best.h.t - 0.05)) { const w = makeWall(c.p, c.n, frame); best = { w, h: hitPlane(ray, w.group.position, w.n) }; }
-  }
-  if (!best || !best.h) { hint("Point at the wall until the white ring appears"); return; }
-  const L = toLocal(best.w, best.h.point);
-  addItem(p, best.w, L.x, L.y);
+  if (!p) { hint("Pick a poster in the strip first", 1800); return; }
+  const w = S.active, h = w && wallHit(ray, w);
+  if (!h) { hint("Tap on the marked wall", 1800); return; }
+  const L = toLocal(w, h.point);
+  addItem(p, w, L.x, L.y);
 }
 
 function down(ray, src) {
@@ -177,15 +203,20 @@ function move(ray) {
   if (!d.moved) return;
   let nu = L.x + d.off.x, nv = L.y + d.off.y;
   for (const o of peers(d.it)) { if (Math.abs(nu - o.u) < 0.03) nu = o.u; if (Math.abs(nv - o.v) < 0.03) nv = o.v; }
-  d.it.u = nu; d.it.v = nv; update(d.it); drawGuide();
+  d.it.u = nu; d.it.v = nv; update(d.it); drawGuide(); hintDefault();
 }
 function up(ray, xy, frame) {
   ripple(xy);
   const d = S.drag; S.drag = null;
   if (d) { if (!d.moved) { if (S.sel === d.it) openSheet(true); else select(d.it); } ui(); return; }
   if (!ray) return;
+  if (S.marking) {
+    if (S.floorY == null) { hint("Still looking for the floor: point at it and move the phone slowly", 2200); return; }
+    const h = floorHit(ray); if (!h) { hint("Tap on the floor, where it meets the wall", 1800); return; }
+    addMark(h.point, frame); return;
+  }
   const now = performance.now(), lt = S.lastTap;
-  if (lt && now - lt.t < 420 && Math.hypot(xy.x - lt.x, xy.y - lt.y) < 70) { S.lastTap = null; placeAt(ray, frame); return; }
+  if (lt && now - lt.t < 420 && Math.hypot(xy.x - lt.x, xy.y - lt.y) < 70) { S.lastTap = null; placeAt(ray); return; }
   S.lastTap = { t: now, x: xy.x, y: xy.y };
   if (S.sheet) openSheet(false); else if (S.sel) select(null);
 }
@@ -212,10 +243,8 @@ function drawGuide() {
 function gapMid() {
   const it = S.sel; if (!it || !it.rel) return null;
   const R = byId(it.rel.ref); if (!R) return null;
-  const v = vertical(it.rel.dir);
-  const u = v ? (it.u + R.u) / 2 : (it.u + R.u) / 2, vv = v ? (it.v + R.v) / 2 : (it.v + R.v) / 2;
   it.wall.group.updateMatrixWorld(true);
-  return it.wall.group.localToWorld(new Vector3(u, vv, 0.015));
+  return it.wall.group.localToWorld(new Vector3((it.u + R.u) / 2, (it.v + R.v) / 2, 0.015));
 }
 function screenOf(p) {
   const xc = renderer.xr.isPresenting ? renderer.xr.getCamera() : null;
@@ -223,21 +252,22 @@ function screenOf(p) {
   const v = p.clone().project(cam);
   return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, ok: v.z < 1 && v.z > -1 };
 }
+window.__proj = (x, y, z) => screenOf(new Vector3(x, y, z));
 
 function onFrame(t, frame) {
   if (frame && !S.sim) {
     const ref = refSpace(), vp = frame.getViewerPose(ref);
-    const camPos = vp ? v3(vp.transform.position) : new Vector3();
-    S.cand = null;
+    if (vp) {
+      S.camPos.copy(v3(vp.transform.position));
+      const o = vp.transform.orientation;
+      S.center = new Ray(S.camPos.clone(), new Vector3(0, 0, -1).applyQuaternion(new Quaternion(o.x, o.y, o.z, o.w)));
+    }
     if (S.hitSource) {
-      const r = frame.getHitTestResults(S.hitSource);
-      if (r.length) {
-        const pose = r[0].getPose(ref);
-        if (pose) {
-          const p = v3(pose.transform.position), o = pose.transform.orientation;
-          const n = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(o.x, o.y, o.z, o.w));
-          if (Math.abs(n.y) < 0.35) { n.y = 0; n.normalize(); if (n.dot(camPos.clone().sub(p)) < 0) n.negate(); S.cand = { p, n }; }
-        }
+      for (const r of frame.getHitTestResults(S.hitSource)) {
+        const pose = r.getPose(ref); if (!pose) continue;
+        const p = v3(pose.transform.position), q = pose.transform.orientation;
+        const n = new Vector3(0, 1, 0).applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w));
+        if (n.y > 0.9 && p.y < S.camPos.y - 0.8) { if (S.floorY == null || p.y < S.floorY - 0.03) S.floorY = p.y; else if (Math.abs(p.y - S.floorY) < 0.03) S.floorY = S.floorY * 0.9 + p.y * 0.1; break; }
       }
     }
     for (const w of S.walls) {
@@ -247,11 +277,16 @@ function onFrame(t, frame) {
     }
     if (S.drag && S.drag.src) { const r = rayFrom(frame, S.drag.src.targetRaySpace); if (r) move(r); }
   }
-  if (S.cand) { reticle.visible = true; reticle.position.copy(S.cand.p).addScaledVector(S.cand.n, 0.003); reticle.quaternion.copy(basis(S.cand.n)); }
-  else reticle.visible = false;
+  reticle.visible = false;
+  if (S.center) {
+    if (S.marking) { const h = floorHit(S.center); if (h) { reticle.visible = true; reticle.position.copy(h.point).y += 0.003; reticle.quaternion.copy(FLAT); } }
+    else if (S.active) { const h = wallHit(S.center, S.active); if (h) { reticle.visible = true; reticle.position.copy(h.point).addScaledVector(S.active.n, 0.004); reticle.quaternion.copy(S.active.group.quaternion); } }
+  }
+  const left = S.flashUntil - performance.now();
+  gridMat.opacity = left > 0 ? Math.min(1, left / 600) * 0.55 : 0;
   status();
   const gm = gapMid(), tag = $("gapTag");
-  if (gm) { const s = screenOf(gm); tag.hidden = !s.ok; tag.style.transform = `translate(${s.x}px,${s.y}px) translate(8px,-50%)`; tag.textContent = `${Math.round(S.sel.rel.gap * 100)} cm`; }
+  if (gm) { const s = screenOf(gm); tag.hidden = !s.ok; tag.style.transform = `translate(${s.x}px,${s.y}px) translate(8px,-50%)`; tag.textContent = `${cm(S.sel.rel.gap)} cm`; }
   else tag.hidden = true;
   renderer.render(scene, camera);
 }
@@ -265,21 +300,29 @@ const axesXY = (src) => { const a = src.gamepad && src.gamepad.axes; return a &&
 let lastStatus = "";
 function status() {
   const n = S.items.length;
-  const txt = S.cand ? (n ? `Wall found · ${n} placed` : "Wall found") : (n ? `${n} placed` : "Looking for a wall…");
-  if (txt === lastStatus) return; lastStatus = txt;
-  $("stText").textContent = txt; $("stDot").className = "dot" + (S.cand ? " ok" : "");
+  let txt, ok;
+  if (S.marking) { ok = S.floorY != null; txt = ok ? `Floor found · mark the wall ${S.marks.length}/2` : "Looking for the floor…"; }
+  else { ok = true; txt = n ? `Wall marked · ${n} placed` : "Wall marked"; }
+  const key = txt + ok; if (key === lastStatus) return; lastStatus = key;
+  $("stText").textContent = txt; $("stDot").className = "dot" + (ok ? " ok" : "");
   if (!S.sel) hintDefault();
 }
-let hintTimer = null;
-function hint(t, ms) { $("hint").textContent = t; clearTimeout(hintTimer); if (ms) hintTimer = setTimeout(hintDefault, ms); }
+let hintTimer = null, hintHold = false;
+function hint(t, ms) { $("hint").textContent = t; clearTimeout(hintTimer); hintHold = !!ms; if (ms) hintTimer = setTimeout(() => { hintHold = false; hintDefault(); }, ms); }
 function hintDefault() {
-  if (S.sel) return hint(`${S.sel.name} · drag to move · tap it again for more`);
+  if (hintHold) return;
+  const set = (t) => { $("hint").textContent = t; };
+  if (S.marking) {
+    if (S.floorY == null) return set("Point the camera at the floor and move the phone slowly");
+    if (!S.marks.length) return set("Tap the floor right where it meets the wall");
+    return set("Now tap another spot along the bottom of the wall, a step away");
+  }
+  if (S.sel) return set(`${S.sel.name} · centre ${cm(S.sel.v)} cm up · drag, or tap it again`);
   const p = lib().find((x) => x.key === S.pick);
-  if (!p) return hint("Pick a poster below");
-  if (!S.cand && !S.walls.length) return hint("Point at the wall until the white ring appears");
-  hint(`${p.name} selected · double-tap the wall`);
+  if (!p) return set("Pick a poster below");
+  set(`${p.name} selected · double-tap the wall`);
 }
-function flash(t) { hint(t, 1600); }
+function flash(t) { hint(t, 1800); }
 function ripple(xy) {
   const r = document.createElement("div"); r.className = "ripple"; r.style.left = xy.x + "px"; r.style.top = xy.y + "px";
   $("ar").append(r); setTimeout(() => r.remove(), 650);
@@ -294,13 +337,14 @@ function ensureRel(it) {
 function ui() {
   const it = S.sel;
   $("bar").hidden = !it;
+  $("arMark").setAttribute("aria-pressed", String(S.marking));
   if (it) {
     const dir = it.rel ? it.rel.dir : "below", labels = byLabels(dir);
     document.querySelectorAll("#bar [data-by]").forEach((b, i) => {
       b.setAttribute("aria-label", labels[i]); b.setAttribute("aria-pressed", String(!!it.rel && it.rel.by === b.dataset.by));
       b.querySelector("svg").style.transform = vertical(dir) ? "" : "rotate(90deg)";
     });
-    $("gapVal").textContent = it.rel ? `${Math.round(it.rel.gap * 100)} cm` : "Free";
+    $("gapVal").textContent = it.rel ? `${cm(it.rel.gap)} cm` : "Free";
   }
   renderSheet(); hintDefault();
   document.querySelectorAll("#strip .tile").forEach((t) => t.setAttribute("aria-pressed", String(t.dataset.key === S.pick)));
@@ -311,7 +355,7 @@ function renderSheet() {
   $("shName").textContent = it.name;
   $("shThumb").src = lib().find((x) => x.key === it.key)?.thumb || "";
   const R = it.rel ? byId(it.rel.ref) : null;
-  $("shSub").textContent = R ? `${it.rel.dir[0].toUpperCase() + it.rel.dir.slice(1)} ${R.name}, ${byLabels(it.rel.dir)[["start", "centre", "end"].indexOf(it.rel.by)].toLowerCase()}, ${Math.round(it.rel.gap * 100)} cm gap` : "Free · drag it, or line it up below";
+  $("shSub").textContent = (R ? `${it.rel.dir[0].toUpperCase() + it.rel.dir.slice(1)} ${R.name}, ${byLabels(it.rel.dir)[["start", "centre", "end"].indexOf(it.rel.by)].toLowerCase()}, ${cm(it.rel.gap)} cm gap` : "Free · drag it, or line it up below");
   const chips = $("shRefs"); chips.textContent = "";
   const ps = peers(it);
   if (!ps.length) { const s = document.createElement("span"); s.className = "muted"; s.textContent = "Nothing else on this wall yet"; chips.append(s); }
@@ -324,13 +368,17 @@ function renderSheet() {
   document.querySelectorAll("#sheet [data-dir]").forEach((b) => b.setAttribute("aria-pressed", String(!!it.rel && it.rel.dir === b.dataset.dir)));
   const labels = byLabels(it.rel ? it.rel.dir : "below");
   document.querySelectorAll("#sheet [data-sby]").forEach((b, i) => { b.textContent = labels[i]; b.setAttribute("aria-pressed", String(!!it.rel && it.rel.by === b.dataset.sby)); });
-  $("shGap").textContent = it.rel ? `${Math.round(it.rel.gap * 100)} cm` : "–";
+  $("shGap").textContent = it.rel ? `${cm(it.rel.gap)} cm` : "–";
+  $("shHeight").textContent = `${cm(it.v)} cm`;
   $("shDepth").hidden = !it.outline;
 }
-function setBy(by) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.by = by; apply(it); update(it); drawGuide(); ui(); }
-function setDir(dir) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.dir = dir; apply(it); update(it); drawGuide(); ui(); }
-function gapBy(d) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.gap = Math.max(0, Math.min(0.6, Math.round((it.rel.gap + d) * 100) / 100)); apply(it); update(it); drawGuide(); ui(); }
+function after(it) { apply(it); update(it); drawGuide(); ui(); }
+function setBy(by) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.by = by; after(it); }
+function setDir(dir) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.dir = dir; after(it); }
+function gapBy(d) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.gap = Math.max(0, Math.min(0.6, Math.round((it.rel.gap + d) * 100) / 100)); after(it); }
+function heightBy(d) { const it = S.sel; if (!it) return; const r = root(it); r.v = Math.round((r.v + d) * 100) / 100; update(r); drawGuide(); ui(); }
 function depthBy(d) { const it = S.sel; if (!it) return; it.wall.depth += d; placeWall(it.wall); flash(d < 0 ? "Wall pushed back 1.5 cm" : "Wall brought forward 1.5 cm"); }
+function remark() { clearMarks(); S.marking = true; S.active = null; select(null); flash("Tap the floor where it meets the wall, at two spots"); }
 
 function buildStrip() {
   const s = $("strip"); s.textContent = "";
@@ -373,21 +421,28 @@ function startSim() {
   S.sim = true; buildStrip();
   $("ar").hidden = false; $("ar").classList.add("sim"); document.body.classList.add("in-ar");
   $("simHost").append(renderer.domElement);
-  camera.position.set(0, 1.5, 0); camera.lookAt(0, 1.5, -1);
-  const simCand = { p: new Vector3(0, 1.5, -2), n: new Vector3(0, 0, 1) };
+  camera.position.set(0, 1.5, 0); camera.lookAt(0, 0.8, -2); camera.updateMatrixWorld(true);
+  S.camPos.copy(camera.position); S.floorY = 0;
+  simStage = new Group();
+  const wall = new Mesh(new PlaneGeometry(6, 2.6), new MeshBasicMaterial({ color: 0xd9d3ca })); wall.position.set(0, 1.3, -2.01);
+  const floor = new Mesh(new PlaneGeometry(6, 4), new MeshBasicMaterial({ color: 0xb08a5e })); floor.quaternion.copy(FLAT); floor.position.set(0, -0.001, 0);
+  simStage.add(wall, floor); scene.add(simStage);
   const ray = (e) => { const r = new Raycaster(); r.setFromCamera(new Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera); return r.ray.clone(); };
   const el = renderer.domElement;
   el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); down(ray(e), null); });
   el.addEventListener("pointermove", (e) => { if (S.drag) move(ray(e)); });
   el.addEventListener("pointerup", (e) => up(ray(e), { x: e.clientX, y: e.clientY }, null));
-  renderer.setAnimationLoop((t) => { S.cand = simCand; onFrame(t, null); });
+  S.center = new Ray(camera.position.clone(), camera.getWorldDirection(new Vector3()));
+  renderer.setAnimationLoop((t) => onFrame(t, null));
   ui();
 }
 function exitAR() { if (S.session) S.session.end(); else resetAR(); }
 function resetAR() {
   renderer.setAnimationLoop(null);
   for (const w of S.walls) scene.remove(w.group);
-  Object.assign(S, { session: null, walls: [], items: [], sel: null, cand: null, drag: null, lastTap: null, hitSource: null, sheet: false });
+  clearMarks();
+  if (simStage) { scene.remove(simStage); simStage = null; }
+  Object.assign(S, { session: null, walls: [], items: [], sel: null, drag: null, lastTap: null, hitSource: null, sheet: false, floorY: null, marking: true, active: null, center: null, flashUntil: 0 });
   if (S.sim) { S.sim = false; renderer.domElement.remove(); $("ar").classList.remove("sim"); }
   $("ar").hidden = true; $("ar").classList.remove("sheet-open"); $("sheet").hidden = true; $("bar").hidden = true; document.body.classList.remove("in-ar");
   lastStatus = "";
@@ -398,13 +453,18 @@ function wireAR() {
   const ar = $("ar");
   ar.addEventListener("beforexrselect", (e) => { if (e.target.closest && e.target.closest(".ui")) e.preventDefault(); });
   $("arClose").addEventListener("click", exitAR);
-  $("arUndo").addEventListener("click", () => { const it = S.items[S.items.length - 1]; if (it) { removeItem(it); flash(`${it.name} removed`); } });
+  $("arUndo").addEventListener("click", () => {
+    if (S.marking && S.marks.length) { clearMarks(); ui(); return; }
+    const it = S.items[S.items.length - 1]; if (it) { removeItem(it); flash(`${it.name} removed`); }
+  });
+  $("arMark").addEventListener("click", remark);
   document.querySelectorAll("#bar [data-by]").forEach((b) => b.addEventListener("click", () => setBy(b.dataset.by)));
   $("gapMinus").addEventListener("click", () => gapBy(-STEP)); $("gapPlus").addEventListener("click", () => gapBy(STEP));
   $("barMore").addEventListener("click", () => openSheet(!S.sheet));
   document.querySelectorAll("#sheet [data-dir]").forEach((b) => b.addEventListener("click", () => setDir(b.dataset.dir)));
   document.querySelectorAll("#sheet [data-sby]").forEach((b) => b.addEventListener("click", () => setBy(b.dataset.sby)));
   $("shGapMinus").addEventListener("click", () => gapBy(-STEP)); $("shGapPlus").addEventListener("click", () => gapBy(STEP));
+  $("shHMinus").addEventListener("click", () => heightBy(-STEP)); $("shHPlus").addEventListener("click", () => heightBy(STEP));
   $("shBigger").addEventListener("click", () => depthBy(-DEPTH_STEP)); $("shSmaller").addEventListener("click", () => depthBy(DEPTH_STEP));
   $("shRemove").addEventListener("click", () => { const it = S.sel; if (it) { removeItem(it); flash(`${it.name} removed`); } });
   $("shDone").addEventListener("click", () => openSheet(false));

@@ -48,8 +48,9 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .top{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:8px}
 .circle{width:44px;height:44px;border-radius:22px;border:0;color:#fff;display:flex;align-items:center;justify-content:center}
-.status{height:36px;padding:0 14px;border-radius:18px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:4px;background:#fbbf24}.dot.ok{background:#4ade80}
+.status{height:36px;padding:0 12px;min-width:0;overflow:hidden;text-overflow:ellipsis;border-radius:18px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+#arMark[aria-pressed=true]{background:var(--or);color:#1a1410}
+.dot{flex:none;width:8px;height:8px;border-radius:4px;background:#fbbf24}.dot.ok{background:#4ade80}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(196px + env(safe-area-inset-bottom));max-width:calc(100% - 32px);padding:8px 14px;border-radius:16px;font-size:13px;font-weight:500;text-align:center;pointer-events:none}
 #gapTag{position:absolute;left:0;top:0;padding:2px 6px;border-radius:6px;background:var(--or);color:#1a1410;font-size:12px;font-weight:700;pointer-events:none}
 #bar{position:absolute;left:12px;right:12px;bottom:calc(132px + env(safe-area-inset-bottom));height:54px;border-radius:16px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;gap:4px}
@@ -108,10 +109,11 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
   <section class="card">
     <h2>How it works</h2>
     <ol>
-      <li>Point at the wall until a <b>white ring</b> sits on it and the top says <b>Wall found</b>. Start aimed at something with texture, like B or the door frame.</li>
-      <li>Pick a poster in the bottom strip, then <b>double-tap the wall</b> where you want it.</li>
-      <li>Posters near another one snap to it, centred, 8 cm apart. Drag to move. Tap a poster to select it, tap it again for all the align tools.</li>
-      <li><b>B outline</b> is an orange frame: put it over your real B. If it looks bigger than B, open its tools and tap <b>Bigger than B</b> until it matches. Then everything on that wall is true size.</li>
+      <li><b>Mark the wall:</b> point at the floor until a white ring sits on it, then tap the floor right where it meets the wall, at two spots a step apart. Plain walls are invisible to the camera, but the floor isn't, so this is what keeps posters flat on the real wall.</li>
+      <li>Pick a poster in the bottom strip and <b>double-tap the wall</b> where you want it.</li>
+      <li>Posters near another one snap to it, centred, 8 cm apart. Drag to move. Tap a poster to select it (you'll see its centre height from the floor), tap it again for all the align tools.</li>
+      <li><b>B outline</b> is an orange frame: put it over your real B to check. If it looks bigger or smaller than B, use the buttons in its tools until it matches.</li>
+      <li>Moving to another wall? Tap the wall button at the top and mark the new one.</li>
     </ol>
   </section>
 
@@ -153,7 +155,10 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
   <div class="top">
     <button class="circle glass ui" id="arClose" aria-label="Close camera"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="status glass" role="status"><span class="dot" id="stDot"></span><span id="stText">Looking for a wall…</span></div>
-    <button class="circle glass ui" id="arUndo" aria-label="Undo last poster"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+    <div style="display:flex;gap:8px">
+    <button class="circle glass ui" id="arMark" aria-label="Mark the wall again"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M6 20V5h12v15"/><circle cx="8" cy="20" r="1.6" fill="currentColor"/><circle cx="16" cy="20" r="1.6" fill="currentColor"/></svg></button>
+    <button class="circle glass ui" id="arUndo" aria-label="Undo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+    </div>
   </div>
   <div id="gapTag" hidden>8 cm</div>
   <div id="hint" class="glass" aria-live="polite">Pick a poster below</div>
@@ -186,6 +191,7 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
     </div></div>
     <div class="srow"><span>Line up by</span><div class="seg"><button data-sby="start">Half left</button><button data-sby="centre">Centred</button><button data-sby="end">Half right</button></div></div>
     <div class="srow"><span>Gap</span><div class="step"><button id="shGapMinus" aria-label="Smaller gap">−</button><b id="shGap">8 cm</b><button id="shGapPlus" aria-label="Bigger gap">+</button></div></div>
+    <div class="srow"><span>Centre height</span><div class="step"><button id="shHMinus" aria-label="Lower">−</button><b id="shHeight">150 cm</b><button id="shHPlus" aria-label="Higher">+</button><span class="muted" style="margin-left:auto">from the floor</span></div></div>
     <div class="srow" id="shDepth"><span>Outline vs real B</span><div class="dirs"><button class="ob" id="shBigger">Bigger than B</button><button class="ob" id="shSmaller">Smaller than B</button></div></div>
   </div>
   <div id="strip" class="glass ui"></div>
