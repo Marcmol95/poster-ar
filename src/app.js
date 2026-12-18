@@ -5,7 +5,7 @@ import {
 } from "three";
 
 const $ = (id) => document.getElementById(id);
-const W = 0.32, H = 0.45, D = 0.01, GAP0 = 0.08, STEP = 0.01, DEPTH_STEP = 0.015, MIN_MARK = 0.3;
+const W = 0.32, H = 0.45, D = 0.01, GAP0 = 0.08, STEP = 0.01, DEPTH_STEP = 0.015, MIN_MARK = 0.3, B_H = 1.5, EYE_SNAP = 0.15;
 const BASE = [["b", "B", 11178842], ["rocket", "Rocket", 9024762], ["a", "A", 6198488], ["nightsky", "Night sky", 9110728], ["waterfall", "Waterfall", 7624013], ["ancients", "Ancients", 8184468], ["c", "C", 3892217], ["voyager", "Voyager", 7638240], ["pyramids", "Pyramids", 6487814], ["blackhole", "Black hole", 11092111], ["carina", "Webb", 5684024], ["jungle", "Jungle", 7172825], ["astroup", "Astronaut", 8916965], ["kodama", "Kodama", 11322999], ["spyfam", "Spy x Family", 8794205], ["mountain", "Mountain", 7339144], ["mononoke", "Mononoke", 11388446], ["newspace", "New adventure", 6366456]]
   .map(([key, name, id]) => ({ key, name, link: "https://displate.com/displate/" + id, thumb: `img/${key}.jpg`, full: `img/full/${key}.jpg` }));
 const OUTLINE = { key: "outline", name: "B outline", outline: true, thumb: "img/b.jpg" };
@@ -17,7 +17,8 @@ let custom = readLS(KEY, []);
 const lib = () => [OUTLINE, ...BASE, ...custom.map((c) => ({ ...c, thumb: c.img, full: c.img, own: true }))];
 
 const S = { session: null, sim: false, walls: [], items: [], pick: null, sel: null, drag: null, lastTap: null, nextId: 1, hitSource: null, sheet: false,
-  floorY: null, marks: [], marking: true, active: null, center: null, camPos: new Vector3(), flashUntil: 0 };
+  floorY: null, marks: [], marking: true, active: null, center: null, camPos: new Vector3(), flashUntil: 0,
+  tracking: false, bWall: null, bSeen: 0 };
 window.__S = S;
 
 let renderer, scene, camera, reticle, guide = null, markGroup, simStage = null;
@@ -100,12 +101,12 @@ function addMark(p, frame) {
   const n = new Vector3().crossVectors(UP, d).normalize();
   const mid = p1.clone().add(p2).multiplyScalar(0.5);
   if (n.dot(S.camPos.clone().sub(mid)) < 0) n.negate();
-  const w = makeWall(mid, n, frame);
+  const w = makeWall(new Vector3(mid.x, S.floorY, mid.z), n, frame);
   S.active = w; S.marking = false; S.flashUntil = performance.now() + 2200;
   flash("Wall marked. Pick a poster and double-tap the wall"); ui();
 }
-function makeWall(p, n, frame) {
-  const w = { id: S.nextId++, n: n.clone(), base: new Vector3(p.x, S.floorY, p.z), depth: 0, anchor: null, group: new Group() };
+function makeWall(base, n, frame) {
+  const w = { id: S.nextId++, n: n.clone(), base: base.clone(), depth: 0, anchor: null, group: new Group() };
   w.group.quaternion.copy(basis(n)); scene.add(w.group); placeWall(w); S.walls.push(w);
   const grid = new Mesh(new PlaneGeometry(3, 2.6), gridMat); grid.position.set(0, 1.3, 0.004); w.group.add(grid); w.grid = grid;
   if (frame && frame.createAnchor && !S.sim) {
@@ -116,10 +117,34 @@ function makeWall(p, n, frame) {
   }
   return w;
 }
+function seeB(p, axis, tracked) {
+  const n = axis.clone(); n.y = 0; if (n.lengthSq() < 0.25) return; n.normalize();
+  if (n.dot(S.camPos.clone().sub(p)) < 0) n.negate();
+  const base = new Vector3(p.x, p.y - B_H, p.z);
+  if (S.floorY == null) S.floorY = base.y;
+  let w = S.bWall;
+  if (!w) {
+    w = S.bWall = makeWall(base, n, null);
+    const g = new Group(); g.add(bars(W + 0.024, H + 0.024, 0.008, orangeMat, 0.004));
+    const hit = new Mesh(new PlaneGeometry(W, H), pickMat); hit.position.z = 0.005; g.add(hit);
+    w.group.add(g);
+    const it = { id: S.nextId++, key: "b", name: "B", fixed: true, outline: false, wall: w, u: 0, v: B_H, g, sel: new Group(), rel: null };
+    S.items.push(it); update(it);
+  } else if (tracked) {
+    w.n.lerp(n, 0.25).normalize(); w.base.lerp(base, 0.25);
+    w.group.quaternion.copy(basis(w.n)); placeWall(w);
+  }
+  if (tracked) S.bSeen = performance.now();
+}
+function lookingAtB() {
+  const w = S.bWall; if (!w || !S.center || performance.now() - S.bSeen > 400) return false;
+  const h = wallHit(S.center, w); return !!h && Math.abs(toLocal(w, h.point).x) < 1.2;
+}
 function placeWall(w) { w.group.position.copy(w.base).addScaledVector(w.n, w.depth); w.group.updateMatrixWorld(true); }
 
 const byId = (id) => S.items.find((i) => i.id === id);
 const peers = (it) => S.items.filter((o) => o !== it && o.wall === it.wall);
+const placed = () => S.items.filter((i) => !i.fixed);
 function nearest(it) { let b = null, bd = 1e9; for (const o of peers(it)) { const d = Math.hypot(o.u - it.u, o.v - it.v); if (d < bd) { bd = d; b = o; } } return b ? { o: b, d: bd } : null; }
 const SH = { start: -1, centre: 0, end: 1 };
 const vertical = (dir) => dir === "above" || dir === "below";
@@ -155,13 +180,14 @@ function itemMesh(p) {
   const sel = bars(W + 0.03, H + 0.03, 0.006, p.outline ? whiteMat : orangeMat, 0.013); sel.visible = false; g.add(sel);
   return { g, sel };
 }
-function addItem(p, w, u, v) {
+function addItem(p, w, u, v, note = "") {
   const { g, sel } = itemMesh(p); w.group.add(g);
   const it = { id: S.nextId++, key: p.key, name: p.name, outline: !!p.outline, wall: w, u, v, g, sel, rel: null };
   S.items.push(it);
   const nb = nearest(it);
   if (nb && nb.d < 0.75) relate(it, nb.o, autoDir(it, nb.o), "centre", GAP0); else update(it);
-  select(it); flash(`${p.name} placed`);
+  if (!it.rel && Math.abs(v - B_H) < EYE_SNAP) { it.v = B_H; update(it); note = " · level with B"; }
+  select(it); flash(`${p.name} placed${it.rel && byId(it.rel.ref).fixed ? " next to B" : note}`);
 }
 function removeItem(it) {
   it.wall.group.remove(it.g);
@@ -190,7 +216,7 @@ function placeAt(ray) {
 function down(ray, src) {
   if (!ray) return;
   const it = pickItem(ray);
-  if (!it) { S.drag = null; return; }
+  if (!it || it.fixed) { S.drag = null; return; }
   const h = hitPlane(ray, it.wall.group.position, it.wall.n); if (!h) return;
   const L = toLocal(it.wall, h.point);
   S.drag = { it, src, off: new Vector2(it.u - L.x, it.v - L.y), start: new Vector2(L.x, L.y), moved: false };
@@ -203,6 +229,7 @@ function move(ray) {
   if (!d.moved) return;
   let nu = L.x + d.off.x, nv = L.y + d.off.y;
   for (const o of peers(d.it)) { if (Math.abs(nu - o.u) < 0.03) nu = o.u; if (Math.abs(nv - o.v) < 0.03) nv = o.v; }
+  if (Math.abs(nv - B_H) < 0.03) nv = B_H;
   d.it.u = nu; d.it.v = nv; update(d.it); drawGuide(); hintDefault();
 }
 function up(ray, xy, frame) {
@@ -270,12 +297,25 @@ function onFrame(t, frame) {
         if (n.y > 0.9 && p.y < S.camPos.y - 0.8) { if (S.floorY == null || p.y < S.floorY - 0.03) S.floorY = p.y; else if (Math.abs(p.y - S.floorY) < 0.03) S.floorY = S.floorY * 0.9 + p.y * 0.1; break; }
       }
     }
+    if (S.tracking && frame.getImageTrackingResults) {
+      for (const r of frame.getImageTrackingResults()) {
+        if (r.index !== 0) continue;
+        const pose = frame.getPose(r.imageSpace, ref); if (!pose) continue;
+        const ax = new Vector3(), ay = new Vector3(), az = new Vector3();
+        new Matrix4().fromArray(pose.transform.matrix).extractBasis(ax, ay, az);
+        seeB(v3(pose.transform.position), Math.abs(az.y) < Math.abs(ay.y) ? az : ay, r.trackingState === "tracked");
+      }
+    }
     for (const w of S.walls) {
       if (w.anchor && frame.trackedAnchors && frame.trackedAnchors.has(w.anchor)) {
         const ap = frame.getPose(w.anchor.anchorSpace, ref); if (ap) { w.base.copy(v3(ap.transform.position)); placeWall(w); }
       }
     }
     if (S.drag && S.drag.src) { const r = rayFrom(frame, S.drag.src.targetRaySpace); if (r) move(r); }
+  }
+  if (S.active !== S.bWall && !S.marks.length && lookingAtB()) {
+    S.active = S.bWall; S.marking = false; S.flashUntil = performance.now() + 1500;
+    flash("Found your B. Its wall is ready"); ui();
   }
   reticle.visible = false;
   if (S.center) {
@@ -299,10 +339,10 @@ const axesXY = (src) => { const a = src.gamepad && src.gamepad.axes; return a &&
 
 let lastStatus = "";
 function status() {
-  const n = S.items.length;
+  const n = placed().length, onB = S.active && S.active === S.bWall;
   let txt, ok;
-  if (S.marking) { ok = S.floorY != null; txt = ok ? `Floor found · mark the wall ${S.marks.length}/2` : "Looking for the floor…"; }
-  else { ok = true; txt = n ? `Wall marked · ${n} placed` : "Wall marked"; }
+  if (S.marking) { ok = S.floorY != null; txt = ok ? `Floor found · mark the wall ${S.marks.length}/2` : (S.tracking ? "Looking for B or the floor…" : "Looking for the floor…"); }
+  else { ok = true; const w = onB ? "B found" : "Wall marked"; txt = n ? `${w} · ${n} placed` : w; }
   const key = txt + ok; if (key === lastStatus) return; lastStatus = key;
   $("stText").textContent = txt; $("stDot").className = "dot" + (ok ? " ok" : "");
   if (!S.sel) hintDefault();
@@ -313,14 +353,14 @@ function hintDefault() {
   if (hintHold) return;
   const set = (t) => { $("hint").textContent = t; };
   if (S.marking) {
-    if (S.floorY == null) return set("Point the camera at the floor and move the phone slowly");
-    if (!S.marks.length) return set("Tap the floor right where it meets the wall");
+    if (S.floorY == null) return set(S.tracking ? "Point at your B, or at the floor, and move the phone slowly" : "Point the camera at the floor and move the phone slowly");
+    if (!S.marks.length) return set(S.tracking ? "Point at your B, or tap the floor right where it meets the wall" : "Tap the floor right where it meets the wall");
     return set("Now tap another spot along the bottom of the wall, a step away");
   }
   if (S.sel) return set(`${S.sel.name} · centre ${cm(S.sel.v)} cm up · drag, or tap it again`);
   const p = lib().find((x) => x.key === S.pick);
   if (!p) return set("Pick a poster below");
-  set(`${p.name} selected · double-tap the wall`);
+  set(`${p.name} selected · double-tap ${S.active === S.bWall ? "next to B" : "the wall"}`);
 }
 function flash(t) { hint(t, 1800); }
 function ripple(xy) {
@@ -370,13 +410,15 @@ function renderSheet() {
   document.querySelectorAll("#sheet [data-sby]").forEach((b, i) => { b.textContent = labels[i]; b.setAttribute("aria-pressed", String(!!it.rel && it.rel.by === b.dataset.sby)); });
   $("shGap").textContent = it.rel ? `${cm(it.rel.gap)} cm` : "–";
   $("shHeight").textContent = `${cm(it.v)} cm`;
+  const fromB = root(it).fixed; $("shHMinus").disabled = $("shHPlus").disabled = fromB;
+  $("shHNote").textContent = fromB ? "set by B" : "from the floor";
   $("shDepth").hidden = !it.outline;
 }
 function after(it) { apply(it); update(it); drawGuide(); ui(); }
 function setBy(by) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.by = by; after(it); }
 function setDir(dir) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.dir = dir; after(it); }
 function gapBy(d) { const it = S.sel; if (!it || !ensureRel(it)) return; it.rel.gap = Math.max(0, Math.min(0.6, Math.round((it.rel.gap + d) * 100) / 100)); after(it); }
-function heightBy(d) { const it = S.sel; if (!it) return; const r = root(it); r.v = Math.round((r.v + d) * 100) / 100; update(r); drawGuide(); ui(); }
+function heightBy(d) { const it = S.sel; if (!it) return; const r = root(it); if (r.fixed) { flash("Its height follows B. Change the gap or line-up instead"); return; } r.v = Math.round((r.v + d) * 100) / 100; update(r); drawGuide(); ui(); }
 function depthBy(d) { const it = S.sel; if (!it) return; it.wall.depth += d; placeWall(it.wall); flash(d < 0 ? "Wall pushed back 1.5 cm" : "Wall brought forward 1.5 cm"); }
 function remark() { clearMarks(); S.marking = true; S.active = null; select(null); flash("Tap the floor where it meets the wall, at two spots"); }
 
@@ -400,8 +442,13 @@ async function startAR() {
   const ar = $("ar");
   buildStrip(); ar.hidden = false; document.body.classList.add("in-ar");
   try {
-    const s = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test", "dom-overlay"], optionalFeatures: ["anchors"], domOverlay: { root: ar } });
+    const bImg = await fetch("img/full/b.jpg").then((r) => r.blob()).then((b) => createImageBitmap(b)).catch(() => null);
+    const opt = { requiredFeatures: ["hit-test", "dom-overlay"], optionalFeatures: ["anchors"], domOverlay: { root: ar } };
+    if (bImg) { opt.optionalFeatures.push("image-tracking"); opt.trackedImages = [{ image: bImg, widthInMeters: W }]; }
+    const s = await navigator.xr.requestSession("immersive-ar", opt);
     S.session = s;
+    S.tracking = !!bImg && (s.enabledFeatures ? s.enabledFeatures.includes("image-tracking") : typeof s.getTrackedImageScores === "function");
+    if (S.tracking) s.getTrackedImageScores().then((sc) => { if (sc[0] !== "trackable") { S.tracking = false; flash("Chrome can't recognise B's picture. Mark the wall from the floor"); } }).catch(() => {});
     renderer.xr.setReferenceSpaceType("local");
     await renderer.xr.setSession(s);
     const vs = await s.requestReferenceSpace("viewer");
@@ -427,13 +474,18 @@ function startSim() {
   const wall = new Mesh(new PlaneGeometry(6, 2.6), new MeshBasicMaterial({ color: 0xd9d3ca })); wall.position.set(0, 1.3, -2.01);
   const floor = new Mesh(new PlaneGeometry(6, 4), new MeshBasicMaterial({ color: 0xb08a5e })); floor.quaternion.copy(FLAT); floor.position.set(0, -0.001, 0);
   simStage.add(wall, floor); scene.add(simStage);
+  const fakeB = new URLSearchParams(location.search).has("simb");
+  if (fakeB) {
+    const bp = new Mesh(new PlaneGeometry(W, H), new MeshBasicMaterial({ map: tex("img/full/b.jpg") })); bp.position.set(0.3, B_H, -1.999); simStage.add(bp);
+    S.tracking = true;
+  }
   const ray = (e) => { const r = new Raycaster(); r.setFromCamera(new Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera); return r.ray.clone(); };
   const el = renderer.domElement;
   el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); down(ray(e), null); });
   el.addEventListener("pointermove", (e) => { if (S.drag) move(ray(e)); });
   el.addEventListener("pointerup", (e) => up(ray(e), { x: e.clientX, y: e.clientY }, null));
   S.center = new Ray(camera.position.clone(), camera.getWorldDirection(new Vector3()));
-  renderer.setAnimationLoop((t) => onFrame(t, null));
+  renderer.setAnimationLoop((t) => { if (fakeB) seeB(new Vector3(0.3, B_H, -1.999), new Vector3(0, 0, 1), true); onFrame(t, null); });
   ui();
 }
 function exitAR() { if (S.session) S.session.end(); else resetAR(); }
@@ -442,7 +494,7 @@ function resetAR() {
   for (const w of S.walls) scene.remove(w.group);
   clearMarks();
   if (simStage) { scene.remove(simStage); simStage = null; }
-  Object.assign(S, { session: null, walls: [], items: [], sel: null, drag: null, lastTap: null, hitSource: null, sheet: false, floorY: null, marking: true, active: null, center: null, flashUntil: 0 });
+  Object.assign(S, { session: null, walls: [], items: [], sel: null, drag: null, lastTap: null, hitSource: null, sheet: false, floorY: null, marking: true, active: null, center: null, flashUntil: 0, tracking: false, bWall: null, bSeen: 0 });
   if (S.sim) { S.sim = false; renderer.domElement.remove(); $("ar").classList.remove("sim"); }
   $("ar").hidden = true; $("ar").classList.remove("sheet-open"); $("sheet").hidden = true; $("bar").hidden = true; document.body.classList.remove("in-ar");
   lastStatus = "";
@@ -455,7 +507,7 @@ function wireAR() {
   $("arClose").addEventListener("click", exitAR);
   $("arUndo").addEventListener("click", () => {
     if (S.marking && S.marks.length) { clearMarks(); ui(); return; }
-    const it = S.items[S.items.length - 1]; if (it) { removeItem(it); flash(`${it.name} removed`); }
+    const it = placed().pop(); if (it) { removeItem(it); flash(`${it.name} removed`); }
   });
   $("arMark").addEventListener("click", remark);
   document.querySelectorAll("#bar [data-by]").forEach((b) => b.addEventListener("click", () => setBy(b.dataset.by)));
@@ -528,6 +580,11 @@ function wireAdd() {
   $("pick").addEventListener("click", () => $("aFile").click());
   $("aFile").addEventListener("change", async () => { const f = $("aFile").files[0]; if (!f) return; try { await loadPicture(f); msg("Picture ready. Line it up, add a title, then Add poster."); } catch (e) { msg("That file isn't a usable picture."); } });
   $("openDl").addEventListener("click", () => { saveDraft(); window.open($("aLink").value.trim(), "_blank", "noopener"); msg("On Displate, long-press the poster picture → Share image → Poster AR."); });
+  $("copyFlag").addEventListener("click", async () => {
+    const t = "chrome://flags/#webxr-incubations";
+    try { await navigator.clipboard.writeText(t); $("copyFlag").textContent = "Copied"; } catch (e) { $("copyFlag").textContent = "Copy failed: type it in"; }
+    setTimeout(() => { $("copyFlag").textContent = "Copy"; }, 2500);
+  });
   $("aGo").addEventListener("click", () => {
     const name = $("aTitle").value.trim(), link = $("aLink").value.trim();
     if (!crop) return msg("Add a picture first: From your photos, or share it from Displate.");

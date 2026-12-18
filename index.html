@@ -109,12 +109,25 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
   <section class="card">
     <h2>How it works</h2>
     <ol>
-      <li><b>Mark the wall:</b> point at the floor until a white ring sits on it, then tap the floor right where it meets the wall, at two spots a step apart. Plain walls are invisible to the camera, but the floor isn't, so this is what keeps posters flat on the real wall.</li>
+      <li><b>On B's wall:</b> just point at your real B. When the app recognises it, an orange frame appears around it and that wall is ready. Posters you place near B line up with it. This needs the one-time Chrome setting below.</li>
+      <li><b>Any other wall:</b> point at the floor until a white ring sits on it, then tap the floor right where it meets the wall, at two spots a step apart. Plain walls are invisible to the camera, but the floor isn't, so this keeps posters flat on the real wall.</li>
       <li>Pick a poster in the bottom strip and <b>double-tap the wall</b> where you want it.</li>
       <li>Posters near another one snap to it, centred, 8 cm apart. Drag to move. Tap a poster to select it (you'll see its centre height from the floor), tap it again for all the align tools.</li>
+      <li>Posters snap to 150 cm, the height of B's centre, so every wall shares one eye line.</li>
       <li><b>B outline</b> is an orange frame: put it over your real B to check. If it looks bigger or smaller than B, use the buttons in its tools until it matches.</li>
       <li>Moving to another wall? Tap the wall button at the top and mark the new one.</li>
     </ol>
+  </section>
+
+  <section class="card">
+    <h2>Let the camera recognise B</h2>
+    <p class="note" style="margin-top:0">Chrome only recognises pictures after you turn on one setting. You do this once.</p>
+    <ol style="margin-top:8px">
+      <li>Copy this address and paste it into Chrome's address bar: <code>chrome://flags/#webxr-incubations</code> <button class="btn" id="copyFlag" style="min-height:36px;padding:0 12px;margin-top:6px">Copy</button></li>
+      <li>Set <b>WebXR Incubations</b> to <b>Enabled</b>.</li>
+      <li>Tap <b>Relaunch</b>, then open this app again.</li>
+    </ol>
+    <p class="note">Without it, everything still works: you mark each wall from the floor instead.</p>
   </section>
 
   <section class="card">
@@ -191,7 +204,7 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
     </div></div>
     <div class="srow"><span>Line up by</span><div class="seg"><button data-sby="start">Half left</button><button data-sby="centre">Centred</button><button data-sby="end">Half right</button></div></div>
     <div class="srow"><span>Gap</span><div class="step"><button id="shGapMinus" aria-label="Smaller gap">−</button><b id="shGap">8 cm</b><button id="shGapPlus" aria-label="Bigger gap">+</button></div></div>
-    <div class="srow"><span>Centre height</span><div class="step"><button id="shHMinus" aria-label="Lower">−</button><b id="shHeight">150 cm</b><button id="shHPlus" aria-label="Higher">+</button><span class="muted" style="margin-left:auto">from the floor</span></div></div>
+    <div class="srow"><span>Centre height</span><div class="step"><button id="shHMinus" aria-label="Lower">−</button><b id="shHeight">150 cm</b><button id="shHPlus" aria-label="Higher">+</button><span class="muted" id="shHNote" style="margin-left:auto">from the floor</span></div></div>
     <div class="srow" id="shDepth"><span>Outline vs real B</span><div class="dirs"><button class="ob" id="shBigger">Bigger than B</button><button class="ob" id="shSmaller">Smaller than B</button></div></div>
   </div>
   <div id="strip" class="glass ui"></div>

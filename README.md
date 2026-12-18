@@ -4,7 +4,9 @@ See Displate posters on your real walls at true size (32 × 45 cm) through the p
 
 Open https://marcmol95.github.io/poster-ar/ in Chrome on Android, then ⋮ → Install app.
 
-- Mark the wall: tap the floor where it meets the wall at two spots (plain walls are invisible to AR, the floor is not). Then pick a poster in the strip and double-tap the wall.
+- On B's wall, point at the real B: with Chrome's `#webxr-incubations` flag on, the app recognises it (WebXR image tracking, 0.32 m wide) and uses it as the wall and the size reference.
+- Any other wall: tap the floor where it meets the wall at two spots (plain walls are invisible to AR, the floor is not).
+- Then pick a poster in the strip and double-tap the wall. Posters snap to B, to each other, and to the 150 cm eye line.
 - Posters snap to their neighbour (centred, 8 cm gap). Drag to move; tap a poster, then tap it again for the align tools.
 - B outline: put it over the real B. If it looks bigger than B, use "Bigger than B" until it matches.
 
