@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, TextureLoader, SRGBColorSpace,
   Vector3, Vector2, Quaternion, Matrix4, Raycaster, Ray, CanvasTexture, RepeatWrapping, DoubleSide,
 } from "three";
+import { USDZExporter } from "three/examples/jsm/exporters/USDZExporter.js";
 
 const $ = (id) => document.getElementById(id);
 const W = 0.32, H = 0.45, D = 0.01, GAP0 = 0.08, STEP = 0.01, DEPTH_STEP = 0.015, MIN_MARK = 0.3, B_H = 1.5, EYE_SNAP = 0.15;
@@ -11,6 +12,9 @@ const BASE = [["b", "B", 11178842], ["rocket", "Rocket", 9024762], ["a", "A", 61
 const OUTLINE = { key: "outline", name: "B outline", outline: true, thumb: "img/b.jpg" };
 const KEY = "poster-ar-custom", DRAFT = "poster-ar-draft", SHARE_CACHE = "poster-ar-share";
 
+const UA = navigator.userAgent;
+const IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const QUICKLOOK = new URLSearchParams(location.search).has("ios") || (IOS && (() => { const a = document.createElement("a"); return !!(a.relList && a.relList.supports && a.relList.supports("ar")) || /CriOS\/|EdgiOS\/|FxiOS\//.test(UA); })());
 const readLS = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v ?? d; } catch (e) { return d; } };
 const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 let custom = readLS(KEY, []);
@@ -522,6 +526,31 @@ function wireAR() {
   $("shDone").addEventListener("click", () => openSheet(false));
 }
 
+/* ---------- iPhone: Apple's AR viewer, one poster at a time ---------- */
+const usdzCache = new Map();
+async function usdzFor(p) {
+  if (usdzCache.has(p.key)) return usdzCache.get(p.key);
+  const t = await loader.loadAsync(p.full); t.colorSpace = SRGBColorSpace;
+  const g = new Group();
+  const plate = new Mesh(new BoxGeometry(W, H, 0.006), edgeMat); plate.position.z = 0.003;
+  const face = new Mesh(new PlaneGeometry(W, H), new MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0 })); face.position.z = 0.0065;
+  g.add(plate, face);
+  const data = await new USDZExporter().parseAsync(g, { quickLookCompatible: true, maxTextureSize: 1024, ar: { anchoring: { type: "plane" }, planeAnchoring: { alignment: "vertical" } } });
+  const url = URL.createObjectURL(new Blob([data], { type: "model/vnd.usdz+zip" }));
+  usdzCache.set(p.key, url); return url;
+}
+async function onMyWall(p, btn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "Opening…";
+  try {
+    const url = await usdzFor(p);
+    const a = document.createElement("a"); a.rel = "ar"; a.href = url + "#allowsContentScaling=0";
+    a.download = (p.name.replace(/[^\p{L}\p{N} _-]/gu, "") || "poster") + ".usdz";
+    a.append(document.createElement("img")); a.style.display = "none"; document.body.append(a); a.click(); a.remove();
+  } catch (e) { btn.textContent = "Try again"; setTimeout(() => { btn.textContent = label; }, 2500); return; }
+  finally { btn.disabled = false; }
+  btn.textContent = label;
+}
+
 /* ---------- home page: library and adding posters ---------- */
 let sureT = null;
 function renderLib() {
@@ -532,6 +561,7 @@ function renderLib() {
     const im = document.createElement("img"); im.src = p.thumb; im.alt = "";
     const t = document.createElement("span"); t.textContent = p.name;
     card.append(im, t);
+    if (QUICKLOOK) { const q = document.createElement("button"); q.className = "ql"; q.textContent = "On my wall"; q.addEventListener("click", () => onMyWall(p, q)); card.append(q); }
     if (p.link && p.link.startsWith("https://")) { const a = document.createElement("a"); a.href = p.link; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Displate ↗"; card.append(a); }
     cell.append(card);
     if (p.own) {
@@ -614,6 +644,7 @@ async function takeShared() {
 
 async function main() {
   initThree(); wireAR(); wireAdd(); renderLib();
+  if (QUICKLOOK) { document.body.classList.add("ios"); $("iosCard").hidden = false; $("sub").textContent = "See any of these posters on your own wall at real size (32 × 45 cm)."; }
   { const d = readLS(DRAFT, {}); if (d.link) $("aLink").value = d.link; if (d.title) $("aTitle").value = d.title; syncDl(); }
   const sim = new URLSearchParams(location.search).has("sim");
   const ok = !!navigator.xr && await navigator.xr.isSessionSupported("immersive-ar").catch(() => false);
@@ -621,7 +652,7 @@ async function main() {
   else {
     $("start").addEventListener("click", startSim);
     $("start").textContent = "Open preview";
-    showWarn("This browser can't open the AR camera, so the button opens a preview with a pretend wall. On your phone, open this page in Chrome.");
+    if (!QUICKLOOK) showWarn("This browser can't open the AR camera, so the button opens a preview with a pretend wall. On your phone, open this page in Chrome.");
   }
   if (sim) startSim();
   takeShared();

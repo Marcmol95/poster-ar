@@ -13,3 +13,7 @@ Open https://marcmol95.github.io/poster-ar/ in Chrome on Android, then ⋮ → I
 `src/app.js` is the source; `app.js` is the bundle (three.js included), built with:
 
     npx esbuild src/app.js --bundle --minify --format=esm --target=es2020 --outfile=app.js
+
+## iPhone
+
+Safari has no WebXR AR, so on iPhone each poster gets an "On my wall" button. It builds a USDZ in the browser (three.js USDZExporter, vertical plane anchoring, 0.32 × 0.45 m) and opens it in AR Quick Look with `#allowsContentScaling=0`, so the size stays real. One poster at a time.

@@ -27,6 +27,10 @@ h2{font-size:15px;margin:0 0 10px}
 .lt{display:grid;gap:3px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;text-align:center}
 .lt img{width:100%;aspect-ratio:32/45;object-fit:cover;border-radius:4px;display:block}
 .lt a{font-size:11px;color:var(--muted)}
+.ql{min-height:32px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:600 12px system-ui,sans-serif;padding:0 4px}
+.ql:disabled{opacity:.6}
+body.ios .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.ios #howCard,body.ios #bCard,body.ios #start{display:none}
 .del{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:#1d1a17;color:#fff;font-size:15px;line-height:1}
 .del.sure{background:var(--acc);width:auto;padding:0 8px;border-radius:999px;font-size:12px}
 label{display:grid;gap:4px;font-size:13px;color:var(--muted);margin-bottom:10px}
@@ -102,12 +106,22 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
 </head>
 <body>
 <main id="home">
-  <h1>Poster AR <span class="ver">v0.1.3</span></h1>
-  <p class="sub">Open the camera, pick posters from the strip and double-tap your wall to hang them at real size (32 × 45 cm).</p>
+  <h1>Poster AR <span class="ver">v0.2.0</span></h1>
+  <p class="sub" id="sub">Open the camera, pick posters from the strip and double-tap your wall to hang them at real size (32 × 45 cm).</p>
   <button class="big" id="start">Open camera</button>
   <p class="warn" id="support" hidden></p>
 
-  <section class="card">
+  <section class="card" id="iosCard" hidden>
+    <h2>On iPhone</h2>
+    <ol>
+      <li>Tap <b>On my wall</b> under a poster below.</li>
+      <li>Point the phone at a wall and move it slowly until the poster sticks to it. If it won't stick, let it land on the floor first, then drag it up onto the wall.</li>
+      <li>Drag to move it. It stays at its real size, 32 × 45 cm.</li>
+    </ol>
+    <p class="note">iPhones show one poster at a time. Several posters together, snapping and the align tools only work on Android.</p>
+  </section>
+
+  <section class="card" id="howCard">
     <h2>How it works</h2>
     <ol>
       <li><b>On B's wall:</b> just point at your real B. When the app recognises it, an orange frame appears around it and that wall is ready. Posters you place near B line up with it. This needs the one-time Chrome setting below.</li>
@@ -120,7 +134,7 @@ details{margin-top:10px;font-size:14px} summary{cursor:pointer;font-weight:600;m
     </ol>
   </section>
 
-  <section class="card">
+  <section class="card" id="bCard">
     <h2>Let the camera recognise B</h2>
     <p class="note" style="margin-top:0">Chrome only recognises pictures after you turn on one setting. You do this once.</p>
     <ol style="margin-top:8px">
